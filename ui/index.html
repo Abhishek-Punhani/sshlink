@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sshlink</title>
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17201c;--soft:#56645d;--line:#d5dcd7;--go:#0f6e56;--goink:#fff;--warn:#8a4b00;--warnbg:#fff1dc;--stop:#a3271c}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1512;--card:#18221e;--ink:#e8efeb;--soft:#a0b0a8;--line:#2c3a34;--go:#4cc3a0;--goink:#06231a;--warn:#ffc77d;--warnbg:#33260f;--stop:#ff8f82}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:20px;max-width:620px;margin:auto}
+h1{font-size:20px}h2{font-size:17px;margin-bottom:6px}
+p{color:var(--soft)}p+p{margin-top:8px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:38px;padding:0 14px}
+button:hover{border-color:var(--soft)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.main{background:var(--go);color:var(--goink);border-color:var(--go);font-weight:650}
+.danger{color:var(--stop)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.note{background:var(--warnbg);border-color:var(--warn)}.note h2{color:var(--warn)}
+.pc{display:flex;gap:12px;align-items:center}.pc>div{flex:1;min-width:0}.pc b{font-size:16px;overflow-wrap:anywhere}
+.pc .main{min-height:46px;padding:0 22px;font-size:16px}
+.more{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+label{display:flex;gap:8px;align-items:center;cursor:pointer}input[type=checkbox]{width:18px;height:18px;accent-color:var(--go)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.code{font:700 44px/1.2 ui-monospace,monospace;letter-spacing:.06em;margin:8px 0;font-variant-numeric:tabular-nums;user-select:text}
+input[type=text]{width:100%;min-height:44px;border:1px solid var(--soft);border-radius:10px;padding:0 12px;background:var(--bg)}
+#code{font:600 24px ui-monospace,monospace;letter-spacing:.1em;max-width:200px}
+.pick{display:block;width:100%;text-align:left;min-height:52px;margin-top:8px}.pick[aria-pressed=true]{border:2px solid var(--go)}
+ul{padding-left:20px;margin:10px 0}li{margin:6px 0;overflow-wrap:anywhere}code{font:13px ui-monospace,monospace;color:var(--soft)}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:90vw}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:20px;max-width:440px;margin:auto}dialog::backdrop{background:#0007}
+pre{white-space:pre-wrap;font:14px/1.5 system-ui;color:var(--soft);margin-top:6px}
+</style></head><body>
+<div id="gone" class="card" hidden><h2>This page is no longer connected</h2><p>Close it and open sshlink again.</p></div>
+<div id="all" hidden>
+ <div class="top"><div><h1>My computers</h1><p id="me"></p></div><button id="add" class="main">Add a computer</button></div>
+ <section id="setup" class="card" hidden><h2>First, make this computer's key</h2><p>The key is how other computers recognise this one. It never leaves this computer.</p>
+  <div class="row"><button id="k1" class="main">With a passphrase (safer)</button><button id="k0">Without</button></div>
+  <p style="margin-top:10px">With: a terminal opens to ask for it, and each connection may ask again. Without: one click connects, but every program that runs as you, AI apps too, can use the key.</p></section>
+ <section id="job" class="card" aria-live="polite" hidden></section>
+ <section id="addbox" class="card" hidden><h2>Add a computer</h2><p>Open sshlink on both computers. One shows a code, the other types it.</p>
+  <div class="row"><button id="show" class="main">Show a code here</button><button id="type">Type a code here</button><button id="noadd">Cancel</button></div>
+  <label style="margin-top:14px"><input type="checkbox" id="oneway"> Never let the other computer log in to this one</label></section>
+ <section id="typebox" class="card" hidden><h2>Which computer shows the code?</h2><div id="found"></div>
+  <p style="margin-top:12px"><label for="addr">Not in the list? Type the address it shows</label></p><input type="text" id="addr" autocomplete="off" spellcheck="false">
+  <p style="margin-top:12px"><label for="code">Code</label></p><input type="text" id="code" inputmode="numeric" autocomplete="off" maxlength="7">
+  <div class="row"><button id="go" class="main">Pair</button><button id="again">Search again</button><button id="notype">Cancel</button></div></section>
+ <div id="list"></div>
+ <section id="server" class="card note" hidden><h2>Other computers cannot log in to this one yet</h2><p>Logging in from here to others works. For the other direction, switch on its SSH server:</p><pre id="how"></pre><div class="row"><button id="check">Check again</button></div></section>
+ <section class="card"><h2>AI apps</h2><p>Lets Claude ask for the ssh command of the computers you allow above. It never gets a key or password.</p>
+  <div class="row"><button id="mcp1">Add to Claude Code</button><button id="mcp2">Add to the Claude desktop app</button></div></section>
+</div>
+<div id="msg" role="status" hidden></div>
+<dialog id="ask"><h2></h2><p></p><div class="row"><button class="main" value="1"></button><button value="0">Cancel</button></div></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+// Text from other computers is only ever set as text, never as HTML.
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+let token='',timer,lastJob='',lastPeers='',keyWas
+async function call(name,body={}){
+ const r=await fetch('/api/'+name,{method:'POST',headers:{'X-Sshlink':token},body:JSON.stringify(body)}).catch(()=>null)
+ if(!r||r.status==403){gone();throw new Error('')}
+ const v=await r.json();if(!r.ok)throw new Error(v.error||'That did not work');return v}
+const gone=()=>{clearInterval(timer);$('all').hidden=true;$('gone').hidden=false}
+let mt;const say=t=>{if(!t)return;$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,5000)}
+const act=(b,f)=>b.onclick=async()=>{b.disabled=true;try{await f()}catch(e){say(e.message)}finally{b.disabled=false;refresh()}}
+function confirmed(title,text,yes){const d=$('ask');d.querySelector('h2').textContent=title;d.querySelector('p').textContent=text;const[a,b]=d.querySelectorAll('button');a.textContent=yes
+ return new Promise(done=>{d.onclose=()=>done(d.returnValue=='1');d.returnValue='0';a.onclick=()=>d.close('1');b.onclick=()=>d.close('0');d.showModal();b.focus()})}
+const only=id=>{for(const x of['addbox','typebox'])$(x).hidden=x!=id}
+
+function peers(list){const key=JSON.stringify(list);if(key==lastPeers)return;lastPeers=key;$('list').replaceChildren()
+ if(!list.length){const c=el('div',null,'card');c.append(el('h2','No computers yet'),el('p','Click "Add a computer" here and on the other computer.'));$('list').append(c)}
+ for(const p of list){const c=el('div',null,'card'),t=el('div',null,'pc'),i=el('div');i.append(el('b',p.alias),el('p',p.we_go?`${p.os}, ${p.user} at ${p.address}`:`${p.os}. It can log in here; you cannot log in there.`));t.append(i)
+  if(p.we_go){const b=el('button','Connect','main');b.setAttribute('aria-label','Connect to '+p.alias);act(b,()=>call('connect',{name:p.alias}));t.append(b)}
+  const m=el('div',null,'more')
+  if(p.we_go){const l=el('label'),x=el('input');x.type='checkbox';x.checked=p.agents;l.append(x,document.createTextNode('AI apps may connect'));m.append(l)
+   x.onchange=async()=>{const on=x.checked;try{if(!on||await confirmed(`Let AI apps connect to ${p.alias}?`,'In this version they log in with your own key, so they can do everything there that you can.','Allow'))await call('agent',{name:p.alias,allow:on})}catch(e){say(e.message)}lastPeers='';refresh()}}
+  else m.append(el('span'))
+  const r=el('button','Remove','danger');act(r,async()=>{if(!await confirmed(`Remove ${p.alias}?`,'This computer forgets it, and it can no longer log in here. Remove this computer over there too, or it stays trusted there.','Remove'))return;const v=await call('remove',{name:p.alias});say((v.warnings||[]).join(' ')||'Removed.')});m.append(r)
+  c.append(t,m);$('list').append(c)}}
+
+function job(j){const key=JSON.stringify(j);const box=$('job');box.hidden=!j
+ if(j?.phase=='code'){const s=Math.max(0,Math.round((new Date(j.ends)-Date.now())/1000)),e=$('left');if(e)e.textContent=`Works once, for ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} more.`}
+ if(key==lastJob)return;lastJob=key;box.replaceChildren();if(!j)return;only('')
+ const row=el('div',null,'row'),btn=(t,c,f)=>{const b=el('button',t,c);act(b,f);row.append(b);return b}
+ if(j.phase=='working'){box.append(el('h2','Waiting for the other computer...'));btn('Cancel','',()=>call('cancel'))}
+ if(j.phase=='code'){box.append(el('h2','Type this code on the other computer'),el('div',j.code.slice(0,3)+' '+j.code.slice(3),'code'));const p=el('p');p.id='left';box.append(p)
+  if(j.address?.length)box.append(el('p','If it does not find this computer, type this address there: '+j.address.join(' or ')));btn('Cancel','',()=>call('cancel'))}
+ if(j.phase=='asking'){const q=j.question;box.append(el('h2',`Allow ${q.name}?`),el('p',`The codes match. It is a ${q.os} computer, user ${q.user}, at ${q.address}.`));const u=el('ul')
+  const li=(t,f)=>{const l=el('li',t);if(f)l.append(el('br'),el('code',f));u.append(l)}
+  if(q.we_go)li(`This computer can log in to ${q.name} as ${q.user}`,'its host key: '+q.host_key)
+  if(q.they_come)li(`${q.name} can log in to THIS computer as ${q.me}, with everything you can do here`,'its login key: '+q.login_key)
+  if(q.replaces)li(`This replaces the pairing you have as ${q.replaces}`)
+  const l=el('label','Call it'),n=el('input');n.type='text';n.value=q.alias;n.maxLength=32;n.spellcheck=false;n.style.maxWidth='260px';l.append(n);box.append(u,l);btn('Allow','main',()=>call('answer',{yes:true,name:n.value}));btn('No','',()=>call('answer',{yes:false}))}
+ if(j.phase=='done'||j.phase=='failed'){box.append(el('h2',j.phase=='done'?'Done':'Not paired'),el('p',j.message));btn('OK','main',()=>call('cancel'))}
+ box.append(row)}
+
+async function refresh(){let s;try{s=await call('state')}catch(e){say(e.message);return}
+ $('me').textContent='This is '+s.name;$('setup').hidden=s.has_key;$('add').disabled=!s.has_key;$('server').hidden=s.server;$('how').textContent=s.how;peers(s.peers);job(s.job);$('all').hidden=false
+ if(keyWas===false&&s.has_key)say('Key made.');keyWas=s.has_key}
+let target=''
+async function search(){const f=$('found');target='';f.replaceChildren(el('p','Searching...'));const l=await call('search');f.replaceChildren();if(!l.length)f.append(el('p','None found. Is the code showing there? Office and guest Wi-Fi often hides computers from each other.'))
+ for(const c of l){const b=el('button',`${c.name} (${c.os}) at ${c.address}`,'pick');b.setAttribute('aria-pressed','false');b.onclick=()=>{target=c.address;$('addr').value='';for(const x of f.children)x.setAttribute('aria-pressed',x==b);$('code').focus()};f.append(b)}
+ if(l.length==1)f.firstChild.click()}
+$('add').onclick=()=>{only('addbox');$('show').focus()};$('noadd').onclick=$('notype').onclick=()=>only('')
+act($('k1'),()=>call('key',{passphrase:true}));act($('k0'),()=>call('key',{passphrase:false}))
+act($('show'),async()=>{await call('listen',{one_way:$('oneway').checked});only('')})
+$('type').onclick=()=>{only('typebox');search().catch(e=>say(e.message))};act($('again'),search)
+$('addr').oninput=()=>{target='';for(const x of $('found').children)x.setAttribute('aria-pressed',false)}
+act($('go'),async()=>{const a=$('addr').value.trim()||target;if(!a)throw new Error('Pick a computer or type its address');await call('pair',{address:a,code:$('code').value,one_way:$('oneway').checked});$('code').value='';only('')})
+$('code').onkeydown=e=>{if(e.key=='Enter')$('go').click()}
+act($('check'),async()=>{await call('check');const s=await call('state');say(s.server?'The SSH server runs. Others can log in after pairing again.':'Still off.')})
+act($('mcp1'),async()=>{await call('mcp',{to:'code'});say('Added. New Claude Code sessions can use it.')})
+act($('mcp2'),async()=>{await call('mcp',{to:'desktop'});say('Confirm the installation in the Claude app.')})
+;(async()=>{const t=location.hash.slice(1);history.replaceState(null,'','/')
+ const r=t&&await fetch('/api/login',{method:'POST',headers:{'X-Sshlink':t}}).catch(()=>null)
+ if(!r||!r.ok)return gone();token=(await r.json()).token
+ await call('check').catch(e=>say(e.message));await refresh();timer=setInterval(refresh,1000)})()
+</script></body></html>
