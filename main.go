@@ -45,6 +45,9 @@ const usage = `sshlink pairs your own computers once, then SSH just works.
   sshlink address NAME ADDRESS  the computer has a new address
   sshlink agent allow NAME      let AI agents get the ssh command for NAME
   sshlink agent deny NAME       take that back
+  sshlink mcp                   the MCP server for AI apps (reads only)
+  sshlink mcp add               add it to Claude Code
+  sshlink mcp bundle FILE       write a .mcpb file for the Claude desktop app
   sshlink doctor                check this computer's SSH setup
 
 Options for listen and pair:
@@ -122,6 +125,8 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 		return s.Update(args[0], func(p *store.Peer) { p.Address = args[1] })
 	case "agent":
 		return cmdAgent(s, args, out)
+	case "mcp":
+		return cmdMCP(s, args, out)
 	case "key":
 		_, err := loginKey(s, false, out)
 		if err == nil {
