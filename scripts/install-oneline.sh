@@ -24,7 +24,7 @@ echo "PASS  built from source"
 mkdir -p "$HOME/.ssh/sshlink"
 if sh -s uninstall < install.sh 2>/dev/null; then echo "FAIL  uninstall with pairings"; exit 1; fi; works
 echo "PASS  uninstall refuses while there are pairings"
-bad=$(mktemp -d); cp dist/SHA256SUMS dist/sshlink*.zip dist/sshlink*.tar.gz "$bad"
+bad=$(mktemp -d); cp dist/* "$bad"
 for f in "$bad"/sshlink*; do echo x >> "$f"; done
 if SSHLINK_URL="file://$bad" sh < install.sh >"$bad/out" 2>&1; then echo "FAIL  damaged file accepted"; exit 1; fi
 grep -q "checksum does not match" "$bad/out"
