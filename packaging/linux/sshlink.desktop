@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=sshlink
+Comment=Connect to your own computers with one click
+Exec=sshlink app
+Icon=sshlink
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;remote;pair;
