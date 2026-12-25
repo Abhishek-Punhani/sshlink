@@ -25,6 +25,9 @@ func TestChild(t *testing.T) {
 		} else if i%2 == 0 {
 			s.Remove(a)
 		}
+		if i == 0 {
+			os.Stdout.WriteString("working\n")
+		}
 	}
 }
 
@@ -39,10 +42,18 @@ func TestKilledForReal(t *testing.T) {
 	for range 25 {
 		c := exec.Command(os.Args[0], "-test.run=^TestChild$")
 		c.Env = append(os.Environ(), childHome+"="+strings.TrimSuffix(s.SSHDir, "/.ssh"))
+		out, err := c.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(40*time.Millisecond + time.Duration(rand.IntN(40_000))*time.Microsecond)
+		// Slow machines need long to start it, so wait for its first change.
+		if _, err := out.Read(make([]byte, 1)); err != nil {
+			t.Fatal("the child did no work: ", err)
+		}
+		time.Sleep(time.Duration(rand.IntN(40_000)) * time.Microsecond)
 		c.Process.Kill()
 		c.Wait()
 		if !strings.HasSuffix(get(s.ConfigPath()), oldConfig) || !strings.HasSuffix(get(s.AuthKeys), keys) {
