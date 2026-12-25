@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sshlink: pair your computers once, then connect with one click</title>
+<meta name="description" content="Pair two of your own computers with a six-digit code. After that, SSH between them takes one click, with no password and no copying of keys. Free and open source, for macOS and Linux.">
+<meta property="og:title" content="sshlink">
+<meta property="og:description" content="Your computers, one click apart. Pair once with a six-digit code, then SSH without passwords. macOS and Linux.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://abhishek-punhani.github.io/sshlink/">
+<meta property="og:image" content="https://abhishek-punhani.github.io/sshlink/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#04110f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#060d0b;--ink:#f1f8f5;--muted:#9db1a9;--line:rgba(190,255,225,.12);--card:#0d1815;--mint:#7ff0c2;--green:#0f6e56;--warm:#ffd98a;--head:"Space Grotesk",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--head);font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}a{color:inherit}button,input{font:inherit;color:inherit}code{font-family:var(--mono);font-size:.92em}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px;border-radius:6px}
+.wrap{width:100%;max-width:1200px;margin-inline:auto;padding-inline:clamp(18px,3vw,32px)}
+section{padding-block:clamp(64px,8vw,104px)}section:not(.hero)+section{padding-top:0}
+
+header{position:fixed;inset:0 0 auto;z-index:9;background:rgba(4,17,15,.62);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font:600 23px/1 var(--head);letter-spacing:-.02em;text-decoration:none}.brand img{width:32px;height:32px}
+nav{display:flex;gap:28px;font-weight:500;font-size:15px}nav a{text-decoration:none;color:rgba(255,255,255,.85);padding-block:12px}nav a:hover{color:#fff;text-decoration:underline;text-underline-offset:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid rgba(190,255,225,.22);background:rgba(8,32,28,.8);color:#fff;font-weight:500;font-size:15px;text-decoration:none;white-space:nowrap;cursor:pointer}.btn:hover{background:#12463c}.btn:disabled{opacity:.45;cursor:default}
+.main{background:var(--mint);border-color:var(--mint);color:#04231a;font-weight:600}.main:hover{background:#a5f7d6}
+
+.hero{position:relative;min-height:min(100svh,980px);padding:0;overflow:hidden;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:0;z-index:-2;background:url(hero.svg) 50% 100%/cover}
+.hero::after{content:"";position:absolute;inset:auto 0 0;height:90px;z-index:-1;background:linear-gradient(transparent,var(--bg))}
+.hero .wrap{padding-top:clamp(104px,16vh,170px);padding-bottom:380px;text-align:center;display:grid;justify-items:center;gap:20px}
+.hero h1{font-size:clamp(38px,6vw,72px);line-height:1.04}
+.hero p{max-width:620px;font-size:clamp(17px,1.5vw,19px);color:rgba(241,248,245,.9);text-wrap:balance}
+.hero .fine{font-size:14px;color:rgba(241,248,245,.75)}
+.cmd{display:flex;align-items:center;gap:8px;max-width:100%;padding:6px 6px 6px 18px;border-radius:14px;background:rgba(3,12,10,.86);border:1px solid rgba(190,255,225,.2);text-align:left}
+.cmd code{overflow-x:auto;white-space:nowrap;font-size:14px;line-height:2.4;scrollbar-width:none}.cmd code::-webkit-scrollbar{display:none}.cmd .btn{flex:none;min-width:84px}
+
+.head{max-width:720px;margin:0 auto clamp(32px,4vw,48px);text-align:center;display:grid;gap:12px;justify-items:center}
+.head h2{font-size:clamp(29px,3.6vw,42px);line-height:1.12}.head p{color:var(--muted);text-wrap:balance}
+
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch}
+.pc{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:7px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}.bar i{width:10px;height:10px;border-radius:50%;background:#2c3f38}.bar span{margin-left:8px}
+.body{padding:26px;min-height:290px;display:grid;align-content:center;justify-items:start;gap:12px}
+.body h3{font-size:21px}.body p{color:var(--muted);font-size:15px}
+.code{font:600 clamp(38px,5vw,54px)/1.1 var(--mono);letter-spacing:.06em;color:var(--mint)}
+.body input{width:210px;height:54px;padding:0 14px;border-radius:10px;border:1px solid rgba(190,255,225,.3);background:#07110e;font:600 24px var(--mono);letter-spacing:.08em}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.term{align-self:stretch;justify-self:stretch;margin:0;padding:18px;border-radius:10px;background:#030907;font:14px/1.7 var(--mono);white-space:pre-wrap;color:#cfe9de}.term b{color:var(--mint);font-weight:500}
+.under{text-align:center;color:var(--muted);font-size:14px;margin-top:18px}
+
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.card{padding:26px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.card svg{width:42px;height:42px;padding:10px;border-radius:11px;background:rgba(127,240,194,.12);stroke:var(--mint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:18px}
+.card h3{font-size:19px;margin-bottom:8px}.card p{color:var(--muted);font-size:15px}
+
+#install .cmd{width:fit-content;margin-inline:auto;background:var(--card)}
+.need{max-width:680px;margin:18px auto 0;text-align:center;color:var(--muted);font-size:15px}
+.steps{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--green);font-size:15px;margin-bottom:14px}
+.steps h3{font-size:19px;margin-bottom:6px}.steps p{color:var(--muted);font-size:15px}
+
+.safe{display:grid;grid-template-columns:1fr 1fr;gap:22px}.safe>div{padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.safe h3{font-size:20px;margin-bottom:14px}.safe ul{margin:0;padding:0;list-style:none;display:grid;gap:14px}.safe li{padding-left:26px;position:relative;color:#c6d6cf;font-size:15px}
+.safe li::before{content:"";position:absolute;left:2px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--mint)}.safe .limits li::before{background:var(--warm)}
+
+.faq{max-width:800px;margin-inline:auto}
+details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:18px 32px 18px 0;font-weight:500;position:relative;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:4px;top:14px;font-size:22px;color:var(--muted)}details[open] summary::after{content:"\2013"}
+details p{color:var(--muted);padding-bottom:20px;max-width:68ch}
+footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);font-size:14px}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer a{margin-left:20px}footer a:first-child{margin-left:0}
+@media(max-width:1000px){.cards{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.hero::before{background-position:9% 100%}nav{display:none}.steps,.demo,.safe{grid-template-columns:1fr}.body{min-height:230px}.hero .wrap{padding-bottom:300px}}
+@media(max-width:520px){.cards{grid-template-columns:1fr}.cmd code{font-size:13px}.hero .wrap{gap:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.svg" alt="">sshlink</a>
+  <nav aria-label="Main"><a href="#try">Try it</a><a href="#features">Features</a><a href="#install">Install</a><a href="#security">Security</a><a href="#faq">Questions</a></nav>
+  <a class="btn" href="https://github.com/Abhishek-Punhani/sshlink">GitHub</a>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+  <h1>Your computers,<br>one click apart.</h1>
+  <p>Pair two of your own computers once with a six-digit code. After that, SSH between them needs no password and no copying of keys.</p>
+  <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Abhishek-Punhani/sshlink/main/install.sh | sh</code><button class="btn" type="button">Copy</button></div>
+  <p class="fine">Free and open source, for macOS 13 or later and Linux.</p>
+</div></section>
+
+<section id="try"><div class="wrap">
+  <div class="head"><h2>Pair them here first</h2><p>This is a small imitation of the app. Type the code from the left computer into the right one.</p></div>
+  <div class="demo">
+    <div class="pc"><div class="bar"><i></i><i></i><i></i><span>old-laptop</span></div><div class="body" id="left"></div></div>
+    <div class="pc"><div class="bar"><i></i><i></i><i></i><span>desk</span></div><div class="body" id="right" aria-live="polite"></div></div>
+  </div>
+  <p class="under">Nothing leaves this page. The real app also asks the person at each computer before it saves anything.</p>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <div class="head"><h2>SSH, without the setup</h2><p>It uses the OpenSSH you already have, so your terminal, editor and scripts work with it too.</p></div>
+  <div class="cards">
+    <div class="card"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h.01M12 10h.01M17 10h.01M7 14h.01M12 14h.01M17 14h.01"/></svg><h3>One code, once</h3><p>The computers find each other on your network. The code works for one try and for two minutes.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><h3>Then one click</h3><p>Connect opens a terminal that is already logged in. Plain <code>ssh old-laptop</code> works as well.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><h3>Easy to undo</h3><p>It adds marked lines to your SSH files and keeps the rest in its own folder. Remove takes them out again.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></svg><h3>Ready for AI apps</h3><p>A built-in MCP server gives an AI app the ssh command for computers you allow, and never a key.</p></div>
+  </div>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <div class="head"><h2>One line on each computer</h2><p>The same command works on macOS and Linux. It installs for your user only and asks for no password.</p></div>
+  <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Abhishek-Punhani/sshlink/main/install.sh | sh</code><button class="btn" type="button">Copy</button></div>
+  <p class="need">There is no ready-made release yet, so for now this builds sshlink on your computer. That needs <a href="https://go.dev/dl">Go</a>, and on a Mac also Apple's Command Line Tools.</p>
+  <ol class="steps">
+    <li><b>1</b><h3>Install on both</h3><p>Run the command on each computer. The one you want to log in to also needs its SSH server on; the app shows you how.</p></li>
+    <li><b>2</b><h3>Pair them</h3><p>Open sshlink on both and click Add a computer. One shows a code, the other types it, and both allow it.</p></li>
+    <li><b>3</b><h3>Connect</h3><p>Click Connect. For a computer without a screen, use <code>sshlink listen</code> and <code>sshlink pair</code>.</p></li>
+  </ol>
+</div></section>
+
+<section id="security"><div class="wrap">
+  <div class="head"><h2>What protects you, and what does not</h2><p>This is a young project and nobody outside it has reviewed the security yet.</p></div>
+  <div class="safe">
+    <div><h3>How it protects you</h3><ul>
+      <li>The code goes through SPAKE2 (RFC 9382). Someone who listens in cannot test guesses later.</li>
+      <li>Only public keys are exchanged. Your private key never leaves its computer.</li>
+      <li>Each computer remembers the other's exact host key, so a fake one at the same address is refused.</li>
+      <li>Nothing is saved until the codes match and both people say yes.</li>
+    </ul></div>
+    <div class="limits"><h3>Know the limits</h3><ul>
+      <li>A paired computer can do everything you can on the other one. Pair only your own.</li>
+      <li>Pairing a work computer may give your employer a way into your personal machines. A one-way option prevents that.</li>
+      <li>The AI switch is not a wall. An AI app that can run commands can also run ssh by itself.</li>
+      <li>Anyone on your network can waste a code by guessing wrong. That blocks the pairing; it does not let them in.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <div class="head"><h2>Good to know</h2></div>
+  <div class="faq">
+    <details open><summary>Does it work away from home?</summary><p>Pairing needs both computers on the same network. Connecting works wherever one computer can reach the other's address. Across the internet, that usually needs a VPN of your own.</p></details>
+    <details><summary>Is there an account or a server?</summary><p>No. The computers talk to each other directly. There are no statistics.</p></details>
+    <details><summary>Does it replace OpenSSH?</summary><p>No. It sets OpenSSH up for you. Your existing SSH settings, keys and known hosts stay as they are.</p></details>
+    <details><summary>Does it work on Windows?</summary><p>The code compiles for Windows, but it has never been run there, so there is no installer yet.</p></details>
+    <details><summary>How do I remove it?</summary><p>Run <code>sshlink remove --all</code> on each computer, so that no login stays behind. Then run the install command again, ending in <code>sh -s uninstall</code> instead of <code>sh</code>.</p></details>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>sshlink is open source under the MIT License.</span>
+  <span><a href="https://github.com/Abhishek-Punhani/sshlink">Source</a><a href="https://github.com/Abhishek-Punhani/sshlink/issues">Report a problem</a><a href="https://github.com/Abhishek-Punhani/sshlink/blob/main/SECURITY.md">Security</a></span>
+</div></footer>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const button = (text, cls, f) => { const b = el("button", text, "btn " + cls); b.type = "button"; b.onclick = f; return b; };
+const row = (...b) => { const r = el("div", "", "acts"); r.append(...b); return r; };
+const newCode = () => String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+
+function start(note, focus) {
+  const code = newCode();
+  $("left").replaceChildren(el("h3", "Type this code on the other computer"), el("div", code.slice(0, 3) + " " + code.slice(3), "code"), el("p", "Works once, for two minutes."));
+  const form = el("form"), input = el("input"), label = el("label", "Code from old-laptop");
+  form.style.cssText = "display:grid;gap:12px;justify-items:start";
+  input.id = "code"; label.htmlFor = "code"; input.inputMode = "numeric"; input.autocomplete = "off"; input.maxLength = 7;
+  const go = el("button", "Pair", "btn main");
+  form.append(label, input, go);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const typed = input.value.replace(/\D/g, "");
+    if (typed.length < 6) { input.focus(); return; }
+    if (typed === code) ask(); else start("Wrong code. That code is dead now, so here is a new one.", true);
+  };
+  $("right").replaceChildren(el("h3", "Add a computer"), el("p", note || "Found old-laptop on your network."), form);
+  if (focus) input.focus();
+}
+function ask() {
+  $("left").replaceChildren(el("h3", "Allow desk?"), el("p", "The codes match. desk will be able to log in to this computer."), el("p", "Waiting for desk to answer."));
+  $("right").replaceChildren(el("h3", "Allow old-laptop?"), el("p", "The codes match. This computer will be able to log in to old-laptop."), row(button("Allow", "main", paired), button("No", "", () => start("Not paired. Nothing was saved.", true))));
+  $("right").querySelector("button").focus();
+}
+function paired() {
+  $("left").replaceChildren(el("h3", "Paired with desk"), el("p", "Nothing more to do here."));
+  $("right").replaceChildren(el("h3", "old-laptop"), el("p", "Linux, on your network"), row(button("Connect", "main", connect)));
+  $("right").querySelector("button").focus();
+}
+function connect() {
+  const t = el("pre", "", "term");
+  t.append(el("b", "desk $"), " ssh old-laptop\n", el("b", "old-laptop $"), " hostname\nold-laptop\n", el("b", "old-laptop $"), " ");
+  $("right").replaceChildren(t, row(button("Start again", "", () => start("", true))));
+  $("right").querySelector("button").focus();
+}
+start();
+
+for (const b of document.querySelectorAll(".cmd button")) b.addEventListener("click", async () => {
+  const code = b.previousElementSibling;
+  try { await navigator.clipboard.writeText(code.textContent); b.textContent = "Copied"; }
+  catch { getSelection().selectAllChildren(code); b.textContent = "Selected"; }
+  setTimeout(() => { b.textContent = "Copy"; }, 1800);
+});
+}
+</script>
+</body>
+</html>
