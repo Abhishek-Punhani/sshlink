@@ -123,12 +123,13 @@ func TestParallelGuessesGetOneTry(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 12 {
 		wg.Go(func() {
+			// The slow part first: the listener does not wait long for a hello.
+			s, _ := spake2.New(true, fmt.Sprintf("%06d", 100+i), idA, idB, []byte(version))
 			c, err := net.Dial("tcp", addr)
 			if err != nil {
 				return
 			}
 			defer c.Close()
-			s, _ := spake2.New(true, fmt.Sprintf("%06d", 100+i), idA, idB, []byte(version))
 			c.SetDeadline(time.Now().Add(ReplyWait))
 			writeFrame(c, append([]byte(version), s.Message()...))
 			if _, err := readFrame(c); err == nil {
