@@ -1,0 +1,4 @@
+		if r.Host != a.host {
+			http.Error(w, "wrong address", http.StatusForbidden)
+			return
+		}

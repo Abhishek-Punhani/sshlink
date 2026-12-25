@@ -1,0 +1,9 @@
+func (a *app) login(ticket string) (string, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.ticket == "" || subtle.ConstantTimeCompare([]byte(ticket), []byte(a.ticket)) != 1 {
+		return "", false
+	}
+	a.ticket, a.token, a.lastSeen = "", secret(), time.Now()
+	return a.token, true
+}

@@ -1,0 +1,6 @@
+				msg, err := readFrame(c)
+				pA, ok := bytes.CutPrefix(msg, []byte(version))
+				if err != nil || !ok || len(pA) != spake2.PointSize {
+					c.Close() // a port scanner or a stranger: does not cost the code
+					return
+				}

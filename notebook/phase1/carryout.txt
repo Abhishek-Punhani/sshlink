@@ -1,0 +1,10 @@
+// carryOut does st.Pending. Every step can be repeated without harm.
+func (s *Store) carryOut(st *State) error {
+	op := st.Pending
+	// Access is taken away first and given last.
+	for _, p := range op.Remove {
+		if err := s.editAuthKeys(st, func(b []byte) []byte { return dropLine(b, p) }); err != nil {
+			return err
+		}
+	}
+	s.step("old keys removed")

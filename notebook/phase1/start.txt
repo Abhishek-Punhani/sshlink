@@ -1,0 +1,6 @@
+func start(first bool, w, x []byte, idA, idB string, aad []byte) *Side {
+	s := &Side{first: first, idA: idA, idB: idB, aad: aad, w: w, x: x}
+	gx, gy := curve.ScalarBaseMult(x)
+	s.msg = s.blind(first).mul(w).add(point{gx, gy}).bytes()
+	return s
+}

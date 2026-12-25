@@ -1,0 +1,6 @@
+	mask := s.blind(!s.first).mul(s.w)
+	shared := point{x, y}.add(mask.neg()).mul(s.x)
+	if shared.infinity() {
+		return nil, nil, ErrBadPoint
+	}
+	k = shared.bytes()

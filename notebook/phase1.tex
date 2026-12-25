@@ -1,0 +1,197 @@
+\chapter{Meeting once, trusting afterwards}
+
+The goal of this phase: two computers meet once, with a six-digit code, and from then on SSH between them just works. The code snippets are copied from the program as it was at the end of the phase.
+
+\section{Two keys, two questions}
+
+SSH answers two different questions with two different keys.
+
+\begin{itemize}[nosep]
+\item \textbf{Who is logging in?} Your \emph{login key}. The private half stays on your computer. The public half stands in a file on the other computer, \code{authorized\_keys}. Whoever holds the private half gets in.
+\item \textbf{Is this really the computer I meant?} The \emph{host key}. Each SSH server has one. Your side remembers the public half in a \code{known\_hosts} file.
+\end{itemize}
+
+A public key is not a secret. Anyone may read it. What matters is that it is the \emph{right} one. If someone swaps your public key for theirs on the way, you have invited them in. If someone gives you their host key in place of the real one, you will talk to their computer. So pairing is not about hiding keys. It is about making sure that nobody changed them.
+
+That is why the famous first question of SSH, ``The authenticity of host \ldots\ can't be established'', matters, and why nearly everyone answers yes without checking. Pairing replaces that guess with a proof.
+
+\section{How six digits can protect anything}
+
+Six digits are weak: a computer tries a million of them in no time. Suppose both sides simply turned the code into a key and encrypted with it. Someone who recorded the conversation could go home, try all million codes, and see which one gives readable text. That is an \emph{offline} attack: no limit, and nobody notices.
+
+A \emph{password-authenticated key exchange} (PAKE) removes the offline attack. Each side mixes the code into a random number and sends the result. What crosses the network looks the same for every possible code, so a recording tells you nothing about which code was used. The only way left is to take part and guess, once, live. Our listener then throws the code away. One chance in a million, and you see the failure on the screen.
+
+\begin{idea}{The picture behind SPAKE2}
+Think of points you can add but not take apart again. Everybody knows a starting point $P$. In a normal key exchange I pick a secret number $x$ and send $xP$; you pick $y$ and send $yP$; both of us can reach $xyP$, and a listener cannot. That is secret, but I do not know \emph{who} I share it with.
+
+SPAKE2 hides what is sent under a mask made from the code $w$: I send $xP + wM$, you send $yP + wN$. $M$ and $N$ are fixed points from the standard. If you know the code, you take my mask off and reach the same $xyP$. If your code is wrong, a wrong mask stays on, and you end up at a different point without any hint of how far off you were.
+\end{idea}
+
+\gocode{phase1/start.txt}{My side: mask made from the code, plus a random point}
+\gocode{phase1/shared.txt}{Take the other side's mask off, then multiply by my secret number}
+
+Why must $M$ and $N$ come from the standard? If somebody knew the number $m$ with $M = mP$, they could take the mask off for every code and guess offline again. The RFC shows how the points were made from a text, so that nobody can know such a number.
+
+\subsection{Which standard, and what we wrote ourselves}
+
+SPAKE2 is RFC 9382. The newer CPace has a cleaner design, but in December 2026 it is still a draft in its final review. We found no Go library with an outside audit for either. So the rule was: do not invent, and do not write mathematics. The curve arithmetic is in Go's standard library. We wrote only the recipe that joins the pieces, and checked it against all four official test sets of the RFC, down to the last byte.
+
+\begin{limit}{Still our own code}
+Matching test values shows that the result is right. It does not show that the code leaks nothing in other ways. Nobody outside has reviewed it.
+\end{limit}
+
+\section{The conversation}
+
+\begin{center}
+\begin{tikzpicture}[>=Latex,every node/.style={font=\small}]
+\node[draw=ink,fill=pale,minimum width=34mm] at (0,0) {types the code};
+\node[draw=ink,fill=pale,minimum width=34mm] at (9,0) {shows the code};
+\draw[gray] (0,-.4)--(0,-7.2) (9,-.4)--(9,-7.2);
+\foreach \y/\t/\d in {1/{masked point}/r,1.8/{masked point \quad (the code is now used up)}/l,2.6/{proof: I know the code}/r,3.4/{proof: so do I}/l}
+ {\if r\d\draw[->,ink,thick](0,-\y)--node[above]{\t}(9,-\y);\else\draw[<-,ink,thick](0,-\y)--node[above]{\t}(9,-\y);\fi}
+\draw[dashed](-.8,-3.8)--node[fill=white]{from here on everything is encrypted}(9.8,-3.8);
+\draw[<->,warn,thick](0,-4.7)--node[above]{name, user, \emph{public} login key, host key}(9,-4.7);
+\draw[<->,warn,thick](0,-5.7)--node[above]{the person here says yes or no}(9,-5.7);
+\draw[<->,warn,thick](0,-6.7)--node[above]{files written: done}(9,-6.7);
+\end{tikzpicture}
+\end{center}
+
+Three choices are worth a closer look.
+
+\textbf{The side that types proves itself first.} The listener checks that proof before it sends its own. A guesser with a wrong code gets no answer to learn from.
+
+\gocode{phase1/proof.txt}{The listener checks first and answers second}
+
+\textbf{Noise does not cost the code.} Networks are full of port scanners. If any connection used up the code, pairing would fail for no reason. Only a message that has the right form counts as a guess, and exactly one is taken.
+
+\gocode{phase1/noise.txt}{Strangers are dropped without using up the code}
+
+\textbf{Two people say yes, or nothing is written.} Knowing the code proves that it is the right computer. The question on the screen is about something else: do you want what this pairing allows?
+
+\subsection{Order inside the encrypted part}
+
+Encryption alone does not stop somebody from sending the same message twice or swapping two. Each message is locked with a counter, and each direction has its own key. A repeated message arrives with the wrong count and does not open.
+
+\section{Finding each other}
+
+Multicast DNS asks a question to everybody on the local network at once: ``who is pairing?'' Only a computer that shows a code at that moment answers. It uses a new random name each time, so it cannot be followed from one network to another.
+
+Anybody can answer that question with a lie. That is fine, because the answer is only a hint about where to knock. The code decides who is there. This is a pattern that comes back everywhere in security: do not try to protect the hint, protect the decision.
+
+\section{Changing files that belong to somebody else}
+
+The user's SSH files may hold years of work, so the program touches as little as possible.
+
+\begin{itemize}[nosep]
+\item Its own things live in \code{\textasciitilde/.ssh/sshlink/}.
+\item The user's \code{config} gets one marked block with one \code{Include} line. It stands at the \emph{top}, because further down it could end up inside somebody's \code{Host} section and count only there.
+\item \code{authorized\_keys} gets one marked line for each computer. It is also added at the top. Many files have no line break after the last line, and adding below would glue our key to theirs.
+\item \code{known\_hosts} is not touched at all.
+\end{itemize}
+
+\lstinputlisting{phase1/config.txt}
+
+The line \code{HostKeyAlias} ties the pinned key to the computer instead of to its address. Routers hand out new addresses; the pin stays right.
+
+\subsection{A crash halfway}
+
+Two ideas together make a sudden stop harmless.
+
+\textbf{Swap, never overwrite.} The new text goes into a second file, and one rename puts it in place. A reader sees the old file or the new one, never half of one.
+
+\textbf{Write down the intention first.} Before the first change, the plan goes into our own list as \emph{pending}. If the program dies, the next run finds the plan and carries it out again. This works only if every step can be repeated without harm: ``make sure this line is there once'' is safe to repeat, ``add this line'' is not. Databases call this a write-ahead log.
+
+\gocode{phase1/carryout.txt}{Access is taken away first and given last}
+
+\section{Text from another computer is dangerous}
+
+Even an honest-looking computer chooses its own name, and that name ends up in a settings file. A user name with a line break in it could add a second line, for example \code{ProxyCommand}, which makes SSH run a program. So names are cleaned before they are shown, and user names and addresses are refused if they hold anything special. Keys are not copied as text. They are read and then written again from scratch, so an option or a second line cannot come along.
+
+\gocode{phase1/key.txt}{A key is read and written anew}
+
+\section{The MCP, and what it cannot do}
+
+The MCP has one tool. It returns the command, such as \code{ssh old-laptop}, and no key or address. For a computer that is not allowed it gives the same answer as for one that does not exist, so an agent does not learn what else you have.
+
+\begin{limit}{A sign on the door, not a lock}
+An AI app that can run commands runs as you. It can type \code{ssh old-laptop} without asking the MCP. It can also change our list. Nothing on the sending computer can fully stop a program that is allowed to do everything you can do. That is why the real limit has to stand on the \emph{receiving} computer, with a second key that can do little. That is phase 2.
+\end{limit}
+
+\section{Edge cases}
+
+\begin{longtable}{L{52mm}L{98mm}}
+\toprule \textbf{What can happen} & \textbf{What the program does}\\\midrule\endhead
+The name is already used in your config & It becomes \code{laptop-2}; your own entry keeps working\\
+The config is a link into a dotfiles folder & The real file is changed and the link stays a link\\
+You deleted a line by hand to lock a computer out & It never comes back by itself, and the list says so\\
+You added a restriction to our line & Removal still finds it, by key and mark together\\
+The same key also stands on a line without our mark & It is left alone, with a warning that it still lets the computer in\\
+\code{authorized\_keys} is saved as UTF-16 (old PowerShell) & Refused before anything changes, because SSH cannot read it\\
+No SSH server is running & Pairing works in one direction, with steps for switching it on\\
+Windows administrators & The key goes into the shared file in \code{ProgramData}, with the permissions SSH asks for. Compiled, never run\\
+The last message gets lost & One side is finished and says that the other did not report\\
+\bottomrule
+\end{longtable}
+
+\section{How each test works}
+
+A list of passed tests says little without knowing what each one does.
+
+\subsection{Attacks on the conversation}
+
+These run two real network connections inside one program. In every one, the important check is the same: was the function that writes files ever called?
+
+\begin{longtable}{L{36mm}L{74mm}L{38mm}}
+\toprule \textbf{Test} & \textbf{How it works} & \textbf{Result}\\\midrule\endhead
+Official values & Feeds the RFC's numbers in and compares both points, the shared point, the key and both proofs & All four sets match\\
+Wrong code & One wrong try, then the right code a moment later & Both refused; nobody is asked\\
+Many guesses at once & Twelve attackers connect in the same instant & Exactly one gets an answer\\
+Noise & A web request, broken lengths and silent connections, which stay open while a real pairing runs & Pairing succeeds\\
+In between, changing & A relay flips one bit in each of the first four messages, in each direction: eight runs & The side that got the changed message never writes\\
+In between, listening & A relay records everything, then searches it for code, names and keys & None found\\
+In between, own keys & The attacker pairs with each side separately, with guessed codes & Refused on both sides\\
+Replay & A good pairing is recorded and played to a listener that shows the \emph{same} code & Refused: the listener's random number is new\\
+Mirror & A fake computer sends your own messages back & Refused: the two roles use different masks\\
+Bad points & Points that are not on the curve, or cancel the mask & Refused\\
+Hostile details & Sixteen versions of a line break, option or path hidden in the details & All refused\\
+Expiry & A pretend clock jumps two minutes & The code is dead\\
+\bottomrule
+\end{longtable}
+
+\subsection{Attacks on the files}
+
+\begin{longtable}{L{36mm}L{74mm}L{38mm}}
+\toprule \textbf{Test} & \textbf{How it works} & \textbf{Result}\\\midrule\endhead
+Byte for byte & Adds and removes a computer in five kinds of existing files, with odd bytes and missing last lines & Files equal the originals\\
+Planned crash & Stops the program after each of five steps, for adding, removing and replacing: fifteen runs & The next run finishes the change\\
+Real kill & A second program changes files without pause and is killed 25 times at random moments & In the recorded run 22 kills cut a change in half; all were finished\\
+Twelve at once & Twelve changes start together & None is lost\\
+Random input & About 1.8 million made-up names and network packets & No crash, no unsafe text\\
+\bottomrule
+\end{longtable}
+
+A kill stops the program, not the computer. It does not test a power cut, where the disk itself may lose the last writes.
+
+\subsection{The whole thing, with real SSH servers}
+
+The Mac script makes two home folders and starts the system's own SSH server twice, on high ports that only this computer can reach. Each server marks its sessions with its own name, so a login can prove where it landed. It then pairs, logs in both ways, starts a \emph{fake} server with another host key at the same address (refused), removes the pairing (login refused) and compares both homes with copies made at the start. A checksum before and after shows that the real \code{\textasciitilde/.ssh} did not change.
+
+The Linux script does the same between two containers on a private network, where the search has to cross from one machine to another. Then a container pairs with the Mac, and logins work in both directions.
+
+\subsection{Testing the tests}
+
+A test that cannot fail is worth nothing. We broke five protections on purpose, one at a time: the check of the proof, the message counter, the check of user names, the written plan, and the agent permission. The tests noticed all five.
+
+\section{What was not tested}
+
+\begin{itemize}[nosep]
+\item Windows: the program compiles and has never run there.
+\item Two real computers over Wi-Fi, firewalls, and macOS's question about local network access.
+\item The Mac's real Remote Login switch, which stayed off.
+\item A power cut.
+\item A review by somebody outside.
+\end{itemize}
+
+\section{Words to keep}
+
+\textbf{Offline attack}: guessing without the other side noticing. \textbf{PAKE}: a key exchange that turns a weak code into a strong key and leaves only live guesses. \textbf{Key confirmation}: proving that both sides reached the same key. \textbf{Pinning}: remembering one exact key and accepting no other. \textbf{Idempotent}: safe to do twice. \textbf{Write-ahead log}: write the plan first, then act.

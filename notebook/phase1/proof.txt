@@ -1,0 +1,11 @@
+	// The initiator proves itself first. Whoever guessed wrong learns nothing.
+	cA, err := readFrame(c)
+	if err != nil {
+		return nil, fmt.Errorf("someone began to pair and stopped halfway; that code is now dead (%w)", err)
+	}
+	if keys.Verify(cA) != nil {
+		return nil, ErrWrongCode
+	}
+	if err := writeFrame(c, keys.Confirmation()); err != nil {
+		return nil, err
+	}

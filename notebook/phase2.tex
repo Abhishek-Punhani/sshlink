@@ -1,0 +1,90 @@
+\chapter{One click to install, one click to connect}
+
+The program already worked in a terminal. This chapter is about the last few metres: a file you double-click, a window with a \textbf{Connect} button, and a button that gives the MCP to an AI app.
+
+\section{What an installer really is}
+
+An installer sounds like a program, but it is mostly a box with labels. It holds files, says where they go, and says who made them.
+
+\begin{itemize}[nosep]
+\item A \textbf{.deb} is three files glued together: a version number, a description (name, processor type, what else is needed) and the files themselves. The format is so simple that our own small program writes it, on a Mac, without any Debian tool.
+\item A \textbf{.pkg} is Apple's version of the same idea. Ours puts one app into \code{/Applications}. The app holds the program twice, for Apple and for Intel processors, in one file. The Mac picks the right half.
+\end{itemize}
+
+The description of the .deb \emph{needs} the SSH client but only \emph{suggests} the SSH server. That word matters. Debian also installs what a package recommends, and installing the SSH server switches it on. Opening a door into the computer must be the owner's own act, not a side effect.
+
+\begin{limit}{Why a Mac still warns}
+Apple wants to know who made an installer. A maker proves that with a certificate from a paid developer account. Without it, a Mac refuses a downloaded installer until its owner allows it in the settings. The warning is right: it cannot know who built the file. We do not try to get around it.
+\end{limit}
+
+\section{A window without a window library}
+
+Every system draws windows in its own way. A web page looks the same everywhere, so the screen is one page inside the Go program. The program serves it to this computer only. On the Mac, a very small Swift app shows the page in a real window. On Linux the browser shows it.
+
+That choice has a price. A server on your own computer can also be reached by others who are already there.
+
+\begin{longtable}{L{46mm}L{50mm}L{52mm}}
+\toprule \textbf{Who tries} & \textbf{How} & \textbf{What stops them}\\\midrule\endhead
+Another user of this computer & Connects to the same port & A secret of 256 random bits\\
+A web page in your browser & Sends requests to \code{127.0.0.1} & A special header. A browser first asks our server whether that page may send it, and we never say yes\\
+A web page with a trick name & Makes its own name point to \code{127.0.0.1}, so the browser thinks it is the same site & We answer only if the browser asks for our exact address\\
+\bottomrule
+\end{longtable}
+
+The third trick is called \emph{DNS rebinding}. It fools the browser, but the browser still tells us which name it was looking for:
+
+\gocode{phase2/host.txt}{A request for any other name is refused}
+
+\subsection{Handing over the secret}
+
+The window needs the secret, but the address that carries it can be seen by others, for example in the list of running programs. So the address holds a \emph{ticket} that works once. The page swaps it for the real secret and removes it from the address line. Whoever reads the ticket later holds a used ticket.
+
+\gocode{phase2/login.txt}{The ticket is gone after the first use}
+
+If somebody were faster than the real window, the real window would say that it is not connected. You would notice, and that is the point: a stolen ticket cannot stay secret.
+
+\section{What the Connect button does}
+
+It writes a tiny script and asks the system to open it, which starts the user's own terminal program. The script deletes itself first. The name of the computer goes into a command line, so it is put in quotes that nothing inside can break. It was also cleaned when it was saved. Two protections, because a mistake here would run a stranger's command.
+
+\gocode{phase2/command.txt}{The script removes itself, then connects}
+
+The passphrase never passes through our window. If you choose one, a terminal opens and \code{ssh-keygen} asks for it directly.
+
+\begin{idea}{The price of one click}
+A key without a passphrase connects with one click, for you and for every program that runs as you. A passphrase stops those programs, and costs you typing. No clever window removes that choice, so the window asks once and explains both sides.
+\end{idea}
+
+\section{Giving the MCP to an AI app}
+
+An MCP server is a small program that an AI app starts and talks to through its input and output. ``Adding'' it means telling the app which program to start. For an app with its own command for this, we use that command, so its settings are changed by the program that owns them. For a desktop app we make a \code{.mcpb} file: a zip with a description and the program inside, which the app installs after asking you.
+
+Nothing listens on the network for this. And adding the MCP allows no computer yet: each has its own switch, which starts off.
+
+\section{How each test works}
+
+\begin{longtable}{L{36mm}L{74mm}L{38mm}}
+\toprule \textbf{Test} & \textbf{How it works} & \textbf{Result}\\\midrule\endhead
+Strangers & Ten kinds of wrong requests: no secret, wrong or used secret, another web page, a trick name, a plain link & All refused\\
+Pairing with clicks & Two screens, each with its own home and server, send what the buttons send. Also tries an answer before the question and two pairings at once & Paired; nothing saved before the yes; the odd ones refused\\
+Hostile names & Asks to connect to \code{x; touch /tmp/x} and three others & Refused; no terminal opens\\
+Cancel & Cancels while the code shows, and while the question shows & Port closed; nothing saved\\
+Real click & The real page in a browser, two real SSH servers, a click on Connect & Terminal opened; the server recorded the login\\
+Killed window & The Mac window is killed without warning & Its helper ends too\\
+Linux packages & Installs, checks, installs again and removes in containers without network & Clean. The 32-bit ARM program was not started\\
+MCP button & Runs with a throwaway settings folder, twice & One correct entry\\
+\bottomrule
+\end{longtable}
+
+\section{What was not tested}
+
+\begin{itemize}[nosep]
+\item The Mac package was unpacked and its app started, but Apple's installer did not install it.
+\item The window and Connect on a real Debian desktop.
+\item The \code{.mcpb} file inside a desktop app. Its program starts and answers.
+\item A Mac with an Intel processor.
+\end{itemize}
+
+\section{Words to keep}
+
+\textbf{Package}: files plus a description of where they go and what they need. \textbf{Code signing}: proof of who made a program. \textbf{DNS rebinding}: a web page that makes its name point to your own computer. \textbf{Ticket}: a secret that works once and is swapped for a better one.

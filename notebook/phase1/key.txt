@@ -1,0 +1,14 @@
+// Key reads a public key and writes it again from scratch, so a comment, an
+// option or a second line cannot come along.
+func Key(s string, types ...string) (string, error) {
+	k, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(s))
+	if err != nil || len(options) > 0 || len(rest) > 0 {
+		return "", errors.New("not a plain public key")
+	}
+	for _, t := range types {
+		if k.Type() == t {
+			return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))), nil
+		}
+	}
+	return "", errors.New("key type not accepted: " + strconv.QuoteToASCII(k.Type()))
+}

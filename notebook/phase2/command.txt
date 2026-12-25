@@ -1,0 +1,3 @@
+		if _, err := f.WriteString("#!/bin/sh\nrm -f \"$0\"\nclear\n" + line + "\n"); err != nil {
+			return err
+		}
