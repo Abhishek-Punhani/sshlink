@@ -12,6 +12,7 @@ ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1"; fails=$((fails+1)); [ -s "$T/out" ] && tail -5 "$T/out" | sed 's/^/      /'; }
 check() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then ok "$n"; else bad "$n"; fi; }
 refuse() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then bad "$n"; else ok "$n"; fi; }
+unset SSH_AUTH_SOCK # the real keys stay out of this, and macOS starts no agent in ~/.ssh
 fingerprint() { find ~/.ssh -exec ls -ld {} + 2>/dev/null; cat ~/.ssh/config ~/.ssh/known_hosts ~/.ssh/authorized_keys 2>/dev/null; }
 fingerprint > "$T/before"
 mkdir -p "$T/bin" "$T/there/Downloads" "$T/bare" "$H/.ssh" "$T/keys"; chmod 700 "$H" "$H/.ssh"

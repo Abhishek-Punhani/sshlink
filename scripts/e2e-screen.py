@@ -4,7 +4,7 @@
 import pty,os,sys,time,select,fcntl,termios,struct,subprocess,tempfile,getpass,shutil,socket
 os.chdir(os.path.dirname(os.path.abspath(__file__))+'/..')
 d=os.path.realpath(tempfile.mkdtemp()); exe=d+'/sshlink'; subprocess.run(['go','build','-o',exe,'.'],check=True)
-fails=0; h=d+'/h'; os.makedirs(h+'/.ssh',0o700); os.chmod(h,0o700)
+fails=0; os.environ.pop('SSH_AUTH_SOCK',None); h=d+'/h'; os.makedirs(h+'/.ssh',0o700); os.chmod(h,0o700)
 for k in('key','hk'): subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-f',d+'/'+k],check=True)
 open(d+'/c','w').write(f'Port 42611\nListenAddress 127.0.0.1\nHostKey {d}/hk\nAuthorizedKeysFile {d}/key.pub\nStrictModes no\nUsePAM no\nPidFile none\nSetEnv WHICH=there\n')
 srv=subprocess.Popen(['/usr/sbin/sshd','-D','-f',d+'/c','-E',d+'/log'])
