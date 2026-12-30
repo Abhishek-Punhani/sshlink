@@ -229,6 +229,7 @@ func (s *stream) sendFile(e *entry, have map[sum]uint32, pr *Progress) error {
 		return s.send('n', []byte(reason(err))) // this one failed; go on with the rest
 	}
 	defer f.Close()
+	s.w.NewFile()
 	h := sha256.New()
 	data := func(b []byte) error {
 		h.Write(b)

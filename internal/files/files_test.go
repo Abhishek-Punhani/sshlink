@@ -299,3 +299,18 @@ func bench(b *testing.B, data []byte) {
 		}
 	}
 }
+
+// A log after a film must still be compressed, however the work is timed.
+func TestFilmThenLog(t *testing.T) {
+	p := newPacker(io.Discard)
+	p.Write(random(40 << 20))
+	film := p.In.Load()
+	p.NewFile()
+	p.Write(bytes.Repeat([]byte("the same line again\n"), 1<<20))
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if extra := p.Out.Load() - film; extra > 2<<20 {
+		t.Fatalf("the log took %d bytes", extra)
+	}
+}

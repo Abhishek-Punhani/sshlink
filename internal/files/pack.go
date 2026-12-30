@@ -34,7 +34,7 @@ type packer struct {
 	better  *zstd.Encoder
 	skip    int // blocks to send as they are before trying again
 	run     int // blocks in a row that did not shrink
-	verdict atomic.Int32
+	verdict *atomic.Int32
 
 	In, Out atomic.Int64
 }
@@ -47,7 +47,7 @@ type block struct {
 
 func newPacker(w io.Writer) *packer {
 	n := min(max(runtime.GOMAXPROCS(0)-1, 1), 6)
-	p := &packer{w: w, jobs: make(chan *block, n+2), slots: make(chan struct{}, n), done: make(chan struct{})}
+	p := &packer{w: w, jobs: make(chan *block, n+2), slots: make(chan struct{}, n), done: make(chan struct{}), verdict: new(atomic.Int32)}
 	p.fast, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedFastest), zstd.WithEncoderConcurrency(n), zstd.WithEncoderCRC(false))
 	p.better, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBetterCompression), zstd.WithEncoderConcurrency(n), zstd.WithEncoderCRC(false))
 	go p.drain()
@@ -71,6 +71,11 @@ func (p *packer) Write(b []byte) (int, error) {
 	}
 	return n, p.failed()
 }
+
+// NewFile forgets what the last file was like: a film says nothing about the log
+// that follows it. Blocks of the old file that are still being compressed keep
+// the old verdict and cannot speak about the new one.
+func (p *packer) NewFile() { p.verdict, p.run, p.skip = new(atomic.Int32), 0, 0 }
 
 // Flush sends what is waiting, without waiting for it to arrive.
 func (p *packer) Flush() error {
@@ -99,6 +104,7 @@ func (p *packer) Flush() error {
 		enc = p.better
 	}
 	p.In.Add(int64(len(j.raw)))
+	verdict := p.verdict
 	if try {
 		p.slots <- struct{}{}
 		go func() {
@@ -106,12 +112,12 @@ func (p *packer) Flush() error {
 			out := enc.EncodeAll(j.raw, make([]byte, 0, len(j.raw)/2))
 			if len(out) < len(j.raw)-len(j.raw)/32 {
 				j.out, j.kind = out, packed
-				p.verdict.Store(1)
+				verdict.Store(1)
 				return
 			}
 			j.out = j.raw
 			if len(j.raw) == blockSize {
-				p.verdict.CompareAndSwap(0, -1)
+				verdict.CompareAndSwap(0, -1)
 			}
 		}()
 	} else {
