@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Abhishek-Punhani/sshlink/internal/names"
+	"github.com/Abhishek-Punhani/sshlink/internal/server"
 )
 
 const (
@@ -43,6 +44,17 @@ type Peer struct {
 	LetIn      bool      `json:"let_in"`      // they may log in here
 	Agents     bool      `json:"agents"`      // the MCP may hand out the command
 	Paired     time.Time `json:"paired"`
+
+	// Servers that were added by their command instead of paired.
+	Kind     string           `json:"kind,omitempty"` // "" is a paired computer
+	Key      string           `json:"key,omitempty"`  // path of the user's own key
+	Jump     string           `json:"jump,omitempty"`
+	Project  string           `json:"project,omitempty"`
+	Zone     string           `json:"zone,omitempty"`
+	IAP      bool             `json:"iap,omitempty"`
+	Internal bool             `json:"internal,omitempty"`
+	Forwards []server.Forward `json:"forwards,omitempty"` // saved port rules
+	AES      bool             `json:"aes,omitempty"`      // its processor does AES by itself
 }
 
 type State struct {
@@ -169,7 +181,7 @@ func (s *Store) DeviceID() (string, error) {
 func (s *Store) Add(p Peer) (string, error) {
 	err := s.change(func(st *State) error {
 		op := &Pending{Add: &p}
-		taken := s.hostWords()
+		taken := s.HostWords()
 		for _, old := range st.Peers {
 			if old.ID == p.ID {
 				op.Remove = append(op.Remove, old)
@@ -309,7 +321,7 @@ func (s *Store) carryOut(st *State) error {
 
 func anyConnect(peers []Peer) bool {
 	for _, p := range peers {
-		if p.CanConnect {
+		if p.CanConnect && p.Kind != server.GCloud {
 			return true
 		}
 	}
@@ -328,7 +340,11 @@ func ours(line []byte, p Peer) bool {
 }
 
 func hasKey(b []byte, key string) bool {
-	blob := strings.Fields(key)[1]
+	f := strings.Fields(key)
+	if len(f) < 2 {
+		return false // a server has no key of its own here
+	}
+	blob := f[1]
 	for line := range bytes.Lines(b) {
 		if !bytes.HasPrefix(bytes.TrimSpace(line), []byte("#")) && bytes.Contains(line, []byte(blob)) {
 			return true
@@ -404,8 +420,8 @@ func (s *Store) BlockLeft() bool {
 	return bytes.Contains(b, []byte(blockStart)) && !bytes.Contains(b, s.block())
 }
 
-// hostWords lists names the user's own config already uses.
-func (s *Store) hostWords() map[string]bool {
+// HostWords lists names the user's own config already uses.
+func (s *Store) HostWords() map[string]bool {
 	out := map[string]bool{}
 	b, _ := os.ReadFile(s.ConfigPath())
 	for line := range strings.Lines(string(b)) {
@@ -434,7 +450,7 @@ func (s *Store) writeOurs(peers []Peer) error {
 		null = "NUL"
 	}
 	for _, p := range peers {
-		if !p.CanConnect {
+		if !p.CanConnect || p.Kind == server.GCloud { // gcloud keeps its own settings
 			continue
 		}
 		for _, k := range p.HostKeys {
@@ -445,22 +461,39 @@ Host %s
     HostName %s
     Port %d
     User "%s"
-    IdentityFile %s
-    IdentitiesOnly yes
-    PreferredAuthentications publickey
-    HostKeyAlias sshlink-%s
+%s    HostKeyAlias sshlink-%s
     UserKnownHostsFile %s
     GlobalKnownHostsFile %s
     StrictHostKeyChecking yes
     UpdateHostKeys no
     ForwardAgent no
 `, p.Alias, strings.ReplaceAll(p.Address, "%", "%%"), p.Port, strings.ReplaceAll(p.User, `\`, `\\`),
-			quote(s.KeyPath()), p.ID, quote(s.path("known_hosts")), null)
+			s.login(p), p.ID, quote(s.path("known_hosts")), null)
 	}
 	if err := writeFile(s.path("known_hosts"), []byte(hosts.String()), 0o600); err != nil {
 		return err
 	}
 	return writeFile(s.path("config"), []byte(conf.String()), 0o600)
+}
+
+// login says which key ssh may use. A paired computer knows only our own key. For
+// a server it is the key the user named, or else whatever ssh tries by itself.
+func (s *Store) login(p Peer) string {
+	switch {
+	case p.Kind == "":
+		return "    IdentityFile " + quote(s.KeyPath()) + "\n    IdentitiesOnly yes\n    PreferredAuthentications publickey\n"
+	case p.Key != "":
+		out := "    IdentityFile " + quote(p.Key) + "\n    IdentitiesOnly yes\n"
+		return out + jump(p)
+	}
+	return jump(p)
+}
+
+func jump(p Peer) string {
+	if p.Jump == "" {
+		return ""
+	}
+	return "    ProxyJump " + p.Jump + "\n"
 }
 
 // Forget deletes our folder with the login key in it. Only for remove --all.

@@ -16,26 +16,37 @@ import (
 // same way any client would. Nothing leaves the computer.
 func HostKey(port int) (string, error) {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	return Ask(addr, func() (net.Conn, error) { return net.DialTimeout("tcp", addr, 3*time.Second) })
+}
+
+// Ask gets the public host key of the server at the other end of dial. It stops
+// before any login.
+func Ask(addr string, dial func() (net.Conn, error)) (string, error) {
 	var last error
 	for _, algo := range []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoRSASHA512} {
 		var got ssh.PublicKey
 		seen := errors.New("seen")
-		c, err := ssh.Dial("tcp", addr, &ssh.ClientConfig{
+		conn, err := dial()
+		if err != nil {
+			return "", err
+		}
+		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		c, _, _, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
 			User:              "sshlink-probe",
 			HostKeyAlgorithms: []string{algo},
 			HostKeyCallback:   func(_ string, _ net.Addr, k ssh.PublicKey) error { got = k; return seen },
-			Timeout:           3 * time.Second,
 		})
 		if err == nil {
 			c.Close()
 		}
+		conn.Close()
 		if got != nil {
 			return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(got))), nil
 		}
 		last = err
 		var ne net.Error
 		if errors.As(err, &ne) {
-			break // no server there: the other key types will not help
+			break // no answer: the other key types will not help
 		}
 	}
 	return "", last
