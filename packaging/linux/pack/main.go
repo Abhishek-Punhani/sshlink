@@ -75,12 +75,12 @@ Architecture: %s
 Maintainer: sshlink <sshlink@localhost>
 Installed-Size: %d
 Depends: openssh-client
-Suggests: openssh-server, xdg-utils
+Suggests: openssh-server, xdg-utils, wl-clipboard | xclip
 Section: net
 Priority: optional
-Description: pair your own computers once, then connect with one click
- Two computers meet once with a six-digit code. After that SSH between them
- needs no password and no copying of keys.
+Description: connect your own computers and servers with one click
+ Pair two computers with a six-digit code, or add a server with its ssh
+ command. Then connect, forward ports, copy files and share the clipboard.
 `, version, arch, size/1024)
 	var b bytes.Buffer
 	b.WriteString("!<arch>\n")

@@ -65,6 +65,7 @@ Manage
   sshlink mcp add               add it to the AI coding tool on this computer
   sshlink mcp bundle FILE       write a .mcpb file for a desktop AI app
   sshlink doctor                check this computer's SSH setup
+  sshlink licenses              the licences of sshlink and its parts
 
 Options for listen and pair:
   --name NAME        what the other computer should call this one
@@ -168,6 +169,9 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 		return cmdDoctor(s, out)
 	case "version", "--version":
 		fmt.Fprintln(out, "sshlink", version)
+		return nil
+	case "licenses":
+		fmt.Fprint(out, licenses)
 		return nil
 	case "help", "-h", "--help":
 		printLogo(out)

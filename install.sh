@@ -98,7 +98,7 @@ mac_install() {
     else say "Left $BIN/sshlink alone: it is something else."; fi
     say "Installed $APP"
     say ""
-    say "Open sshlink on two of your computers and click Add a computer."
+    say "Open sshlink, or type sshlink in a terminal. Click Add server, or Pair computer on two of your own."
     path_hint
 }
 
@@ -129,7 +129,7 @@ linux_install() {
     fi
     sh "$NEW/install.sh" --me
     say ""
-    say "Open sshlink from your app menu on two of your computers and click Add a computer."
+    say "Open sshlink from your app menu, or type sshlink in a terminal. Click Add server, or Pair computer on two of your own."
     say "Without a screen: sshlink listen on one, sshlink pair on the other."
 }
 

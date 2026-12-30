@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/Abhishek-Punhani/sshlink/main/insta
 
 It installs for your user only and asks for no password. You can [read the script](install.sh) first.
 
-**There is no release yet**, so for now it builds sshlink on your computer. That needs [Go](https://go.dev/dl) 1.21 or later, and on a Mac also Apple's Command Line Tools (`xcode-select --install`). Once there is a release, the same line downloads it and compares its checksum.
+It downloads the [latest release](https://github.com/Abhishek-Punhani/sshlink/releases/latest) and compares its checksum. You can also take a file from there yourself: `.pkg` for macOS, `.deb` for Debian and Ubuntu, `.tar.gz` for other Linux systems. The `.pkg` is not signed with an Apple certificate, so macOS warns about it; the line above avoids that.
 
 You need OpenSSH, which macOS and most Linux systems include. The computer you log in **to** also needs its SSH server switched on. sshlink shows you how, but never does it for you.
 
@@ -66,6 +66,7 @@ sshlink clip send web                   # your clipboard goes there, once
 | `sshlink remove --all` | Take out everything, including this computer's sshlink key |
 | `sshlink agent allow NAME` / `deny NAME` | Whether the MCP server gives out its ssh command |
 | `sshlink doctor` | Check the SSH setup and finish a change that was cut off |
+| `sshlink licenses` | The licences of sshlink and the libraries inside it |
 
 If `pair` finds nothing (guest and office Wi-Fi often hides computers from each other), use the address that `listen` shows: `sshlink pair 192.168.1.5:47822`.
 
@@ -141,7 +142,8 @@ scripts/e2e-linux.sh               # the same in containers
 scripts/e2e-servers.sh             # servers, ports, files, clipboard over real SSH
 python3 scripts/e2e-screen.py      # the full-screen view in a real terminal
 scripts/install-linux.sh           # Linux packages in containers
-scripts/install-oneline.sh         # install.sh in an empty home
+scripts/install-oneline.sh         # install.sh in an empty home, after the packages
+scripts/licenses.sh                # after a change in go.mod
 ```
 
 Run them one after the other. None of them touches your real `~/.ssh`. The container tests need Docker and an image with OpenSSH.

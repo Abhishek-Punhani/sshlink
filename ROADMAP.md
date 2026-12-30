@@ -8,7 +8,7 @@ Still open: a run on Windows; an outside look at the SPAKE2 code. CPace is close
 
 ## Install and connect with one click (built)
 
-Mac package, Debian packages for ARM and Intel/AMD, an archive for other Linux systems, a window with buttons on Mac and Linux, and one-click MCP setup, and a one-line installer that builds from source until there is a release.
+Mac package, Debian packages for ARM and Intel/AMD, an archive for other Linux systems, a window with buttons on Mac and Linux, and one-click MCP setup, and a one-line installer that takes the latest release.
 
 Why this UI technology: one web page inside the Go program serves every system, with no download and no second language to keep in step. On the Mac about 100 lines of Swift give it a real window.
 
