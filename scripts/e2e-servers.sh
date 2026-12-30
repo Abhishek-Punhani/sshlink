@@ -12,8 +12,8 @@ ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1"; fails=$((fails+1)); [ -s "$T/out" ] && tail -5 "$T/out" | sed 's/^/      /'; }
 check() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then ok "$n"; else bad "$n"; fi; }
 refuse() { local n="$1"; shift; if "$@" >"$T/out" 2>&1; then bad "$n"; else ok "$n"; fi; }
-fingerprint() { ls -laR ~/.ssh 2>/dev/null; cat ~/.ssh/config ~/.ssh/known_hosts ~/.ssh/authorized_keys 2>/dev/null; }
-before=$(fingerprint | cksum)
+fingerprint() { find ~/.ssh -exec ls -ld {} + 2>/dev/null; cat ~/.ssh/config ~/.ssh/known_hosts ~/.ssh/authorized_keys 2>/dev/null; }
+fingerprint > "$T/before"
 mkdir -p "$T/bin" "$T/there/Downloads" "$T/bare" "$H/.ssh" "$T/keys"; chmod 700 "$H" "$H/.ssh"
 if [ -n "${SSHLINK_BIN:-}" ]; then cp "$SSHLINK_BIN" "$T/bin/sshlink"; else go build -o "$T/bin/sshlink" . || exit 1; fi
 export SSHLINK_HOME="$H" SSHLINK_PASTEBOARD="sshlink-e2e-here-$$" NO_COLOR=1
@@ -152,5 +152,5 @@ refuse "and no files" s send full "$T/dl.txt" --to "$T/fake"
 
 check "everything is removed" bash -c "echo yes | '$T/bin/sshlink' remove --all"
 [ -z "$(ls -A "$H/.ssh")" ] && ok "nothing is left behind" || { bad "nothing is left behind"; ls -la "$H/.ssh"; }
-[ "$(fingerprint | cksum)" = "$before" ] && ok "the real ~/.ssh is unchanged" || bad "the real ~/.ssh is unchanged"
+fingerprint > "$T/after"; check "the real ~/.ssh is unchanged" diff "$T/before" "$T/after"
 echo; [ $fails = 0 ] && echo "all passed" || echo "$fails failed"; exit $fails
