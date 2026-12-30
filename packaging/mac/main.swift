@@ -4,7 +4,7 @@ import Cocoa
 import WebKit
 
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 720),
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 760),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     let helper = Process()
     let toHelper = Pipe() // closes when we end, however we end; then the helper ends too

@@ -14,10 +14,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Abhishek-Punhani/sshlink/internal/discover"
@@ -52,6 +55,12 @@ type app struct {
 	lastSeen time.Time
 	server   bool
 	job      *job
+	alive    map[string]string
+	adding   *prepared
+	lookNow  chan struct{}
+
+	tun  *tunnels
+	work *work
 }
 
 // job is one pairing in progress. There is never more than one.
@@ -93,7 +102,9 @@ func secret() string {
 }
 
 func newApp(s *store.Store, host string) *app {
-	a := &app{s: s, host: host, ticket: secret(), sshPort: 22, lastSeen: time.Now(), open: openFile}
+	a := &app{s: s, host: host, ticket: secret(), sshPort: 22, lastSeen: time.Now(), open: openFile, alive: map[string]string{}, lookNow: make(chan struct{}, 1)}
+	a.tun = newTunnels(s, func() {})
+	a.work = &work{s: s, changed: func() {}}
 	a.terminal = func(args ...string) error { return openTerminal(s, args...) }
 	return a
 }
@@ -123,7 +134,7 @@ func cmdApp(s *store.Store, args []string, stdin io.Reader, out io.Writer) error
 		fmt.Fprintln(out, url)
 		go func() { io.Copy(io.Discard, stdin); srv.Close() }()
 	} else {
-		if err := a.open(url); err != nil {
+		if err := openWindow(url); err != nil {
 			return fmt.Errorf("could not open the browser: %w", err)
 		}
 		fmt.Fprintln(out, "sshlink is open in your browser. It stops by itself after the page is closed.")
@@ -132,12 +143,18 @@ func cmdApp(s *store.Store, args []string, stdin io.Reader, out io.Writer) error
 				a.mu.Lock()
 				idle := time.Since(a.lastSeen) > 5*time.Minute // hidden tabs ask rarely
 				a.mu.Unlock()
-				if idle {
+				if idle && !a.busy() {
 					srv.Close()
 				}
 			}
 		}()
 	}
+	go a.watch()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer cancel()
+	go func() { <-ctx.Done(); srv.Close() }()
+	defer a.work.stopAll()
+	defer a.tun.endAll()
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -145,11 +162,17 @@ func cmdApp(s *store.Store, args []string, stdin io.Reader, out io.Writer) error
 	return nil
 }
 
+// busy: a transfer runs. An open port alone does not keep a closed window alive.
+func (a *app) busy() bool {
+	return slices.ContainsFunc(a.work.list(), func(t task) bool { return t.state == "running" })
+}
+
 func (a *app) handler() http.Handler {
 	api := map[string]func([]byte) (any, error){
 		"state": a.state, "check": a.check, "key": a.makeKey, "listen": a.listen, "search": a.search, "pair": a.pairWith,
 		"answer": a.answerJob, "cancel": func([]byte) (any, error) { a.stopJob(); return nil, nil },
 		"connect": a.connect, "remove": a.remove, "agent": a.agent, "mcp": a.mcp,
+		"addcheck": a.addCheck, "addsave": a.addSave, "port": a.port, "copy": a.copy, "clipboard": a.clipboard, "stop": a.stopTask, "pick": a.pick, "setup": a.setup,
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -177,7 +200,7 @@ func (a *app) handler() http.Handler {
 			http.Error(w, "not allowed", http.StatusForbidden)
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 		if err != nil {
 			http.Error(w, "too long", http.StatusRequestEntityTooLarge)
 			return
@@ -243,6 +266,12 @@ type peerView struct {
 	WeGo    bool   `json:"we_go"`
 	TheyGo  bool   `json:"they_come"`
 	Agents  bool   `json:"agents"`
+
+	Kind  string     `json:"kind"`
+	Where string     `json:"where"`
+	Jump  string     `json:"jump,omitempty"`
+	Alive string     `json:"alive"`
+	Ports []portView `json:"ports"`
 }
 
 func (a *app) state([]byte) (any, error) {
@@ -252,18 +281,23 @@ func (a *app) state([]byte) (any, error) {
 	}
 	peers := []peerView{}
 	for _, p := range st.Peers {
-		peers = append(peers, peerView{p.Alias, p.Name, p.OS, p.User, p.Address, p.CanConnect, p.LetIn && a.s.HasLine(p), p.Agents})
+		peers = append(peers, peerView{Alias: p.Alias, Name: p.Name, OS: p.OS, User: p.User, Address: p.Address, WeGo: p.CanConnect, TheyGo: p.LetIn && a.s.HasLine(p), Agents: p.Agents,
+			Kind: p.Kind, Where: where(p), Jump: p.Jump, Ports: a.portViews(p)})
 	}
+	tasks := a.taskViews()
 	_, err = os.Stat(a.s.KeyPath())
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for i := range peers {
+		peers[i].Alive = a.alive[peers[i].Alias]
+	}
 	var j *job
 	if a.job != nil {
 		c := *a.job
 		j = &c
 	}
 	return map[string]any{"name": names.Display(shortHostname()), "has_key": err == nil, "server": a.server,
-		"how": sshserver.HowToTurnOn(runtime.GOOS), "peers": peers, "job": j}, nil
+		"how": sshserver.HowToTurnOn(runtime.GOOS), "peers": peers, "job": j, "tasks": tasks}, nil
 }
 
 // check runs when the window opens and on "Check again": it finishes a change
@@ -514,6 +548,7 @@ func (a *app) remove(b []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.tun.endFor(p.Alias)
 	warn, err := a.s.Remove(p.Alias)
 	return map[string]any{"warnings": warn}, err
 }
@@ -538,7 +573,7 @@ func (a *app) mcp(b []byte) (any, error) {
 	}
 	switch in.To {
 	case "code":
-		return nil, addToClaudeCode()
+		return nil, addToCodingTool()
 	case "desktop":
 		dir, err := os.MkdirTemp("", "sshlink-")
 		if err != nil {
@@ -549,7 +584,7 @@ func (a *app) mcp(b []byte) (any, error) {
 			return nil, err
 		}
 		if err := a.open(f); err != nil {
-			return nil, errors.New("no app opened the file; is the Claude desktop app installed?")
+			return nil, errors.New("no app opened the file; is the desktop AI app installed?")
 		}
 		return nil, nil
 	}

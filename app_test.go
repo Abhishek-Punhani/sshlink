@@ -287,7 +287,7 @@ func TestCancelAndNo(t *testing.T) {
 	}
 }
 
-// The file for the Claude desktop app is a zip with a program that runs.
+// The file for a desktop AI app is a zip with a program that runs.
 func TestBundle(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "x.mcpb")
 	if err := writeBundle(f); err != nil {

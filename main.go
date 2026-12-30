@@ -17,6 +17,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,29 +27,43 @@ import (
 	"github.com/Abhishek-Punhani/sshlink/internal/discover"
 	"github.com/Abhishek-Punhani/sshlink/internal/names"
 	"github.com/Abhishek-Punhani/sshlink/internal/pair"
+	"github.com/Abhishek-Punhani/sshlink/internal/server"
 	"github.com/Abhishek-Punhani/sshlink/internal/sshserver"
 	"github.com/Abhishek-Punhani/sshlink/internal/store"
 )
 
 const (
-	version     = "0.2.0"
+	version     = "0.3.0"
 	defaultPort = 47822
 )
 
-const usage = `sshlink pairs your own computers once, then SSH just works.
+const usage = `sshlink connects your own computers and servers.
 
-  sshlink listen                show a code and wait for the other computer
+  sshlink                       the full-screen view, in a terminal
+  sshlink app                   a window with buttons
+
+Add
+  sshlink listen                show a code and wait for another computer of yours
   sshlink pair [ADDRESS]        find that computer (or use ADDRESS) and type its code
-  sshlink list                  paired computers and what each may do
+  sshlink add "ssh ..."         add any server with the command you use for it
+  sshlink add "gcloud compute ssh ..."   the same for Google Cloud
+                                (--as NAME before the command picks the name)
+Use
+  sshlink list                  everything you have, and what each may do
   sshlink connect NAME [CMD]    open an SSH session, or run one command
-  sshlink remove NAME | --all   undo a pairing on this computer
+  sshlink forward NAME PORT     open a port of NAME on this computer (sshlink forward: more)
+  sshlink send NAME FILE...     copy files or folders there (--to FOLDER)
+  sshlink get NAME FILE...      copy files or folders here (--to FOLDER)
+  sshlink clip send|get NAME    move the clipboard once: text, a picture or copied files
+
+Manage
+  sshlink remove NAME | --all   forget a computer
   sshlink address NAME ADDRESS  the computer has a new address
   sshlink agent allow NAME      let AI agents get the ssh command for NAME
   sshlink agent deny NAME       take that back
-  sshlink app                   the same with a window and buttons
   sshlink mcp                   the MCP server for AI apps (reads only)
-  sshlink mcp add               add it to Claude Code
-  sshlink mcp bundle FILE       write a .mcpb file for the Claude desktop app
+  sshlink mcp add               add it to the AI coding tool on this computer
+  sshlink mcp bundle FILE       write a .mcpb file for a desktop AI app
   sshlink doctor                check this computer's SSH setup
 
 Options for listen and pair:
@@ -98,13 +113,16 @@ func openStore() (*store.Store, error) {
 }
 
 func run(args []string, stdin io.Reader, out io.Writer) error {
-	if len(args) == 0 {
+	if len(args) == 0 && !(fancy(out) && isTerminal(os.Stdin)) {
 		fmt.Fprint(out, usage)
 		return nil
 	}
 	s, err := openStore()
 	if err != nil {
 		return err
+	}
+	if len(args) == 0 {
+		return cmdScreen(s)
 	}
 	cmd, args := args[0], args[1:]
 	switch cmd {
@@ -114,6 +132,16 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 		return cmdList(s, out)
 	case "connect":
 		return cmdConnect(s, args)
+	case "add":
+		return cmdAdd(s, args, bufio.NewReader(stdin), out)
+	case "forward":
+		return cmdForward(s, args, out)
+	case "send", "get":
+		return cmdCopy(s, cmd == "send", args, out)
+	case "clip":
+		return cmdClip(s, args, out)
+	case "helper":
+		return cmdHelper(args)
 	case "remove":
 		return cmdRemove(s, args, bufio.NewReader(stdin), out)
 	case "address":
@@ -142,6 +170,7 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 		fmt.Fprintln(out, "sshlink", version)
 		return nil
 	case "help", "-h", "--help":
+		printLogo(out)
 		fmt.Fprint(out, usage)
 		return nil
 	}
@@ -209,7 +238,7 @@ func cmdPair(listen bool, s *store.Store, args []string, in *bufio.Reader, out i
 		}
 		fmt.Fprintf(out, "\nPaired with %s.\n", p.Name)
 		if p.CanConnect {
-			fmt.Fprintf(out, "Connect any time with:  sshlink connect %s   (or: %s)\n", p.Alias, strings.Join(sshCommand(s, p.Alias), " "))
+			fmt.Fprintf(out, "Connect any time with:  sshlink connect %s   (or: %s)\n", p.Alias, strings.Join(sshCommand(s, p), " "))
 		}
 		if p.LetIn {
 			fmt.Fprintf(out, "%s can now log in to this computer.\n", p.Name)
@@ -387,7 +416,16 @@ func doListen(o pairOptions, me pair.Info, h pair.Hooks, out io.Writer) (*pair.R
 // addresses lists where other computers on the local network can reach us.
 func addresses(port int) []string {
 	var out []string
-	all, _ := net.InterfaceAddrs()
+	var all []net.Addr
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		// Docker and virtual machines have networks that end in this computer.
+		if n := i.Name; i.Flags&net.FlagUp == 0 || strings.HasPrefix(n, "docker") || strings.HasPrefix(n, "br-") || strings.HasPrefix(n, "veth") || strings.HasPrefix(n, "virbr") || strings.HasPrefix(n, "vmnet") || strings.HasPrefix(n, "bridge") {
+			continue
+		}
+		a, _ := i.Addrs()
+		all = append(all, a...)
+	}
 	for _, a := range all {
 		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() && len(out) < 3 {
 			out = append(out, net.JoinHostPort(n.IP.String(), strconv.Itoa(port)))
@@ -414,8 +452,9 @@ func pairTarget(s string) (string, error) {
 
 func doDial(o pairOptions, target string, me pair.Info, h pair.Hooks, in *bufio.Reader, out io.Writer) (*pair.Result, error) {
 	if target == "" {
-		fmt.Fprintln(out, "Looking for computers that show a code...")
+		stop := spinner(out, "Looking for computers that show a code")
 		found, err := discover.Search(context.Background(), o.iface, 3*time.Second)
+		stop()
 		if err != nil {
 			return nil, err
 		}
@@ -455,38 +494,22 @@ func doDial(o pairOptions, target string, me pair.Info, h pair.Hooks, in *bufio.
 
 // ---- everything else
 
-// sshCommand is what a person or an agent types. No secret is in it.
-func sshCommand(s *store.Store, alias string) []string {
-	if s.Custom {
-		return []string{"ssh", "-F", "'" + strings.ReplaceAll(s.ConfigPath(), "'", `'\''`) + "'", alias}
-	}
-	return []string{"ssh", alias}
-}
-
 func cmdConnect(s *store.Store, args []string) error {
 	if len(args) == 0 {
 		return errors.New("use: sshlink connect NAME")
 	}
-	st, err := s.Read()
+	p, err := find(s, args[0])
 	if err != nil {
 		return err
 	}
-	p := st.Find(args[0])
-	if p == nil {
-		return fmt.Errorf("no computer called %q; see sshlink list", names.Display(args[0]))
+	line := args[1:]
+	if len(line) > 0 && line[0] == "--" {
+		line = line[1:]
 	}
-	if !p.CanConnect {
-		return fmt.Errorf("%s does not accept logins from here", p.Alias)
+	c, err := remote(s, p, nil, strings.Join(line, " "))
+	if err != nil {
+		return err
 	}
-	var a []string
-	if s.Custom {
-		a = append(a, "-F", s.ConfigPath())
-	}
-	if h := reachable(*p); h != p.Address {
-		a = append(a, "-o", "HostName="+h) // the pinned host key still decides
-	}
-	a = append(a, p.Alias)
-	c := exec.Command("ssh", append(a, args[1:]...)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return c.Run()
 }
@@ -494,11 +517,10 @@ func cmdConnect(s *store.Store, args []string) error {
 // reachable tries the saved address, then the computer's name on the local
 // network, because routers hand out new addresses.
 func reachable(p store.Peer) string {
-	try := []string{p.Address}
-	if p.Hostname != "" {
-		try = append(try, p.Hostname+".local")
+	if p.Hostname == "" || p.Jump != "" {
+		return p.Address
 	}
-	for _, h := range try {
+	for _, h := range []string{p.Address, p.Hostname + ".local"} {
 		if c, err := net.DialTimeout("tcp", net.JoinHostPort(h, strconv.Itoa(p.Port)), 2*time.Second); err == nil {
 			c.Close()
 			return h
@@ -516,17 +538,25 @@ func cmdList(s *store.Store, out io.Writer) error {
 		fmt.Fprint(out, "A change was cut off halfway. The next change, or 'sshlink doctor', finishes it.\n\n")
 	}
 	if len(st.Peers) == 0 {
-		fmt.Fprintln(out, "No paired computers. Start with 'sshlink listen' on one and 'sshlink pair' on the other.")
+		fmt.Fprintln(out, "Nothing here yet. Add a server with: sshlink add \"ssh user@address\". Or pair your own computers: 'sshlink listen' on one and 'sshlink pair' on the other.")
 		return nil
 	}
 	for _, p := range st.Peers {
-		fmt.Fprintf(out, "%s   %q, %s, paired %s\n", p.Alias, p.Name, p.OS, p.Paired.Format("2 Jan 2006"))
-		if p.CanConnect {
+		how := "paired"
+		if p.Kind != "" {
+			how = "added"
+		}
+		fmt.Fprintf(out, "%s   %q, %s, %s %s\n", good(out, p.Alias), p.Name, p.OS, how, p.Paired.Format("2 Jan 2006"))
+		switch {
+		case p.Kind == server.GCloud:
+			fmt.Fprintf(out, "    you can log in there:    through gcloud (%s)\n", where(p))
+		case p.CanConnect:
 			fmt.Fprintf(out, "    you can log in there:    %s at %s port %d\n", p.User, p.Address, p.Port)
-		} else {
+		default:
 			fmt.Fprintln(out, "    you can log in there:    no")
 		}
 		switch {
+		case p.Kind != "":
 		case !p.LetIn:
 			fmt.Fprintln(out, "    it can log in here:      no")
 		case s.HasLine(p):
@@ -534,9 +564,12 @@ func cmdList(s *store.Store, out io.Writer) error {
 		default:
 			fmt.Fprintln(out, "    it can log in here:      no (its line was taken out of authorized_keys by hand)")
 		}
+		for _, f := range p.Forwards {
+			fmt.Fprintf(out, "    saved port:              %s\n", forwardText(f, p.Alias))
+		}
 		a := "no"
 		if p.Agents {
-			a = "YES, with the same full access as you"
+			a = warn(out, "YES, with the same full access as you")
 		}
 		fmt.Fprintf(out, "    AI agents get its command: %s\n", a)
 	}
@@ -581,7 +614,9 @@ func cmdRemove(s *store.Store, args []string, in *bufio.Reader, out io.Writer) e
 	} else {
 		fmt.Fprintf(out, "Removed %s from this computer. Sessions that are open now stay open until they end.\n", list[0])
 	}
-	fmt.Fprintln(out, "The other computer still trusts this one until you run 'sshlink remove' there too.")
+	if slices.ContainsFunc(st.Peers, func(p store.Peer) bool { return p.Kind == "" && slices.Contains(list, p.Alias) }) {
+		fmt.Fprintln(out, "The other computer still trusts this one until you run 'sshlink remove' there too.")
+	}
 	return nil
 }
 

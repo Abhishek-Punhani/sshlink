@@ -37,7 +37,7 @@ func newMCP(st *store.Store) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "ssh_command",
 		Description: "Returns the ssh command that connects to one of the user's own computers. It does not connect, run anything or return any secret. Only computers the user allowed for agents are available.",
-		Annotations: &mcp.ToolAnnotations{Title: "Get SSH command", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &no},
+		Annotations: &mcp.ToolAnnotations{Title: "Get SSH command", ReadOnlyHint: true, IdempotentHint: true, DestructiveHint: &no, OpenWorldHint: &no},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in commandInput) (*mcp.CallToolResult, commandOutput, error) {
 		out, err := agentAnswer(st, in.Computer)
 		return nil, out, err
@@ -60,7 +60,7 @@ func agentAnswer(s *store.Store, want string) (commandOutput, error) {
 		if want == "" {
 			out.Computers = append(out.Computers, p.Alias)
 		} else if p.Alias == want {
-			out.Command = strings.Join(sshCommand(s, p.Alias), " ")
+			out.Command = strings.Join(sshCommand(s, p), " ")
 			return out, nil
 		}
 	}
@@ -75,10 +75,10 @@ func cmdMCP(s *store.Store, args []string, out io.Writer) error {
 	case len(args) == 0:
 		return newMCP(s).Run(context.Background(), &mcp.StdioTransport{})
 	case len(args) == 1 && args[0] == "add":
-		if err := addToClaudeCode(); err != nil {
+		if err := addToCodingTool(); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "Added to Claude Code. New Claude Code sessions can use it.")
+		fmt.Fprintln(out, "Added. New sessions of the AI coding tool can use it.")
 		return nil
 	case len(args) == 2 && args[0] == "bundle":
 		return writeBundle(args[1])
@@ -86,10 +86,10 @@ func cmdMCP(s *store.Store, args []string, out io.Writer) error {
 	return errors.New("use: sshlink mcp, sshlink mcp add, or sshlink mcp bundle FILE")
 }
 
-// addToClaudeCode uses Claude Code's own command, so its settings file is
+// addToCodingTool uses the tool's own command, so its settings file is
 // changed by the program that owns it.
-func addToClaudeCode() error {
-	claude, err := findClaude()
+func addToCodingTool() error {
+	tool, err := findTool()
 	if err != nil {
 		return err
 	}
@@ -98,24 +98,24 @@ func addToClaudeCode() error {
 		return err
 	}
 	add := func() (string, error) {
-		b, err := exec.Command(claude, "mcp", "add", "--scope", "user", "sshlink", "--", exe, "mcp").CombinedOutput()
+		b, err := exec.Command(tool, "mcp", "add", "--scope", "user", "sshlink", "--", exe, "mcp").CombinedOutput()
 		return strings.TrimSpace(string(b)), err
 	}
 	said, err := add()
 	if err != nil && strings.Contains(said, "already exists") {
 		// An older entry may point to a place where this program no longer is.
-		exec.Command(claude, "mcp", "remove", "--scope", "user", "sshlink").Run()
+		exec.Command(tool, "mcp", "remove", "--scope", "user", "sshlink").Run()
 		said, err = add()
 	}
 	if err != nil {
-		return fmt.Errorf("Claude Code said: %s", said)
+		return fmt.Errorf("the AI coding tool said: %s", said)
 	}
 	return nil
 }
 
-// findClaude also looks in the usual places: an app that was started with a
+// findTool also looks in the usual places: an app that was started with a
 // click does not get the PATH of a terminal.
-func findClaude() (string, error) {
+func findTool() (string, error) {
 	if p, err := exec.LookPath("claude"); err == nil {
 		return p, nil
 	}
@@ -125,10 +125,10 @@ func findClaude() (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("Claude Code was not found on this computer")
+	return "", errors.New("no AI coding tool that sshlink knows was found; use Copy setup, or see the README")
 }
 
-// writeBundle makes the file that the Claude desktop app installs with a
+// writeBundle makes the file that a desktop AI app installs with a
 // double click: a zip with a description and this program inside.
 func writeBundle(path string) error {
 	exe, err := os.Executable()
@@ -148,7 +148,7 @@ func writeBundle(path string) error {
 		"name":             "sshlink",
 		"display_name":     "sshlink",
 		"version":          version,
-		"description":      "Gives Claude the ssh command for the computers you allowed in sshlink. No keys or passwords.",
+		"description":      "Gives the AI app the ssh command for the computers you allowed in sshlink. No keys or passwords.",
 		"author":           map[string]string{"name": "sshlink"},
 		"server": map[string]any{
 			"type": "binary", "entry_point": "server/" + name,
