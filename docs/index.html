@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>sshlink: pair your computers once, then connect with one click</title>
-<meta name="description" content="Pair two of your own computers with a six-digit code. After that, SSH between them takes one click, with no password and no copying of keys. Free and open source, for macOS and Linux.">
+<title>sshlink: your computers and servers, one click apart</title>
+<meta name="description" content="Pair your computers with a six-digit code, or add any server with its ssh command. Then connect, forward ports and copy files with one click. Free and open source, for macOS and Linux.">
 <meta property="og:title" content="sshlink">
-<meta property="og:description" content="Your computers, one click apart. Pair once with a six-digit code, then SSH without passwords. macOS and Linux.">
+<meta property="og:description" content="Your computers, one click apart. Connect, forward ports and copy files over plain SSH. macOS and Linux.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://abhishek-punhani.github.io/sshlink/">
 <meta property="og:image" content="https://abhishek-punhani.github.io/sshlink/preview.jpg">
@@ -94,7 +94,7 @@ footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);fo
 <main id="top">
 <section class="hero"><div class="wrap">
   <h1>Your computers,<br>one click apart.</h1>
-  <p>Pair two of your own computers once with a six-digit code. After that, SSH between them needs no password and no copying of keys.</p>
+  <p>Pair your own computers with a six-digit code, or add any server with the ssh command you use. Then connect, open ports and move files by name.</p>
   <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/Abhishek-Punhani/sshlink/main/install.sh | sh</code><button class="btn" type="button">Copy</button></div>
   <p class="fine">Free and open source, for macOS 13 or later and Linux.</p>
 </div></section>
@@ -109,11 +109,15 @@ footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);fo
 </div></section>
 
 <section id="features"><div class="wrap">
-  <div class="head"><h2>SSH, without the setup</h2><p>It uses the OpenSSH you already have, so your terminal, editor and scripts work with it too.</p></div>
+  <div class="head"><h2>Everything over one connection</h2><p>It uses the OpenSSH you already have, so your terminal, editor and scripts work with it too.</p></div>
   <div class="cards">
     <div class="card"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h.01M12 10h.01M17 10h.01M7 14h.01M12 14h.01M17 14h.01"/></svg><h3>One code, once</h3><p>The computers find each other on your network. The code works for one try and for two minutes.</p></div>
     <div class="card"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><h3>Then one click</h3><p>Connect opens a terminal that is already logged in. Plain <code>ssh old-laptop</code> works as well.</p></div>
     <div class="card"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><h3>Easy to undo</h3><p>It adds marked lines to your SSH files and keeps the rest in its own folder. Remove takes them out again.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><h3>Any server</h3><p>Paste your ssh or gcloud command once. sshlink reads it, shows the server's key and gives it a short name.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><h3>Ports</h3><p>Use a database or test site on the server as if it ran here. Only your computer can reach it.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5"/></svg><h3>Fast files</h3><p>Copies go on after a break and send only what changed. One edited byte in a 168 MB log sent 61 KB.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h4"/></svg><h3>Clipboard</h3><p>Text, pictures or copied files, only when you ask. Things marked secret by a password manager stay put.</p></div>
     <div class="card"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></svg><h3>Ready for AI apps</h3><p>A built-in MCP server gives an AI app the ssh command for computers you allow, and never a key.</p></div>
   </div>
 </div></section>
@@ -124,8 +128,8 @@ footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);fo
   <p class="need">There is no ready-made release yet, so for now this builds sshlink on your computer. That needs <a href="https://go.dev/dl">Go</a>, and on a Mac also Apple's Command Line Tools.</p>
   <ol class="steps">
     <li><b>1</b><h3>Install on both</h3><p>Run the command on each computer. The one you want to log in to also needs its SSH server on; the app shows you how.</p></li>
-    <li><b>2</b><h3>Pair them</h3><p>Open sshlink on both and click Add a computer. One shows a code, the other types it, and both allow it.</p></li>
-    <li><b>3</b><h3>Connect</h3><p>Click Connect. For a computer without a screen, use <code>sshlink listen</code> and <code>sshlink pair</code>.</p></li>
+    <li><b>2</b><h3>Pair them, or add a server</h3><p>Open sshlink on both and click Pair computer. One shows a code, the other types it, and both allow it.</p></li>
+    <li><b>3</b><h3>Connect</h3><p>Click Connect. In a terminal, type <code>sshlink</code> for the same in full screen.</p></li>
   </ol>
 </div></section>
 
@@ -137,6 +141,7 @@ footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);fo
       <li>Only public keys are exchanged. Your private key never leaves its computer.</li>
       <li>Each computer remembers the other's exact host key, so a fake one at the same address is refused.</li>
       <li>Nothing is saved until the codes match and both people say yes.</li>
+      <li>A pasted command is read, never run. Options that start programs are refused.</li>
     </ul></div>
     <div class="limits"><h3>Know the limits</h3><ul>
       <li>A paired computer can do everything you can on the other one. Pair only your own.</li>
@@ -151,6 +156,7 @@ footer{border-top:1px solid var(--line);padding-block:36px;color:var(--muted);fo
   <div class="head"><h2>Good to know</h2></div>
   <div class="faq">
     <details open><summary>Does it work away from home?</summary><p>Pairing needs both computers on the same network. Connecting works wherever one computer can reach the other's address. Across the internet, that usually needs a VPN of your own.</p></details>
+    <details><summary>Does a server need sshlink too?</summary><p>No. Connecting, ports and file copies work with any SSH server that has <code>tar</code>. With sshlink there as well, copies can continue after a break and send only changes, and the clipboard works.</p></details>
     <details><summary>Is there an account or a server?</summary><p>No. The computers talk to each other directly. There are no statistics.</p></details>
     <details><summary>Does it replace OpenSSH?</summary><p>No. It sets OpenSSH up for you. Your existing SSH settings, keys and known hosts stay as they are.</p></details>
     <details><summary>Does it work on Windows?</summary><p>The code compiles for Windows, but it has never been run there, so there is no installer yet.</p></details>
@@ -186,7 +192,7 @@ function start(note, focus) {
     if (typed.length < 6) { input.focus(); return; }
     if (typed === code) ask(); else start("Wrong code. That code is dead now, so here is a new one.", true);
   };
-  $("right").replaceChildren(el("h3", "Add a computer"), el("p", note || "Found old-laptop on your network."), form);
+  $("right").replaceChildren(el("h3", "Pair computer"), el("p", note || "Found old-laptop on your network."), form);
   if (focus) input.focus();
 }
 function ask() {

@@ -4,7 +4,7 @@
 
 Search, code, key exchange, pinned host keys, marked entries, list, undo, repair after a crash, MCP with one read-only tool.
 
-Still open: a run on two real computers over Wi-Fi; a run on Windows; an outside look at the SPAKE2 code. CPace is close to becoming an RFC; when an audited Go library exists, switch to it and drop our own code.
+Still open: a run on Windows; an outside look at the SPAKE2 code. CPace is close to becoming an RFC; when an audited Go library exists, switch to it and drop our own code.
 
 ## Install and connect with one click (built)
 
@@ -23,13 +23,15 @@ Still open: a run on a real Debian desktop; an Apple Developer ID, so that other
 - The owner's key: Touch ID through the Secure Enclave, a security key (`ed25519-sk`), or a passphrase. Check what works on each system.
 - The hard question to answer honestly: the agent and the owner are the same user on the sending computer. What stops the agent from using the owner's key there?
 
-## Phase 3: fast file transfer
+## Phase 3: servers, ports, files, clipboard (built)
 
-Measure before building: `scp`, `sftp`, `rsync` against our own way, for one big file, many small files, and a second copy with few changes. Also measure the raw network and the disk, because those are the ceiling. Ideas: many small files as one stream, several streams, only changed parts, compression only when it helps, resume, checksums. No transfer for agent keys unless allowed, and then only in chosen folders.
+Any server by its ssh command, Google Cloud through `gcloud`, port forwarding, fast copies, the clipboard, a full-screen terminal view and a new window.
+
+Still open: a run with a real Google Cloud server; file speed over real Wi-Fi and a fast cable; the clipboard on a real Linux desktop; other clouds with their own login programs.
 
 ## Phase 4: more in the window
 
-A log of what agents ran, a stop button, and files by dragging. Each needs phase 2 or 3 first.
+A log of what agents ran, and a stop button. Both need phase 2 first. Files by dragging into the window.
 
 ## Phone: scan and control the laptop (on hold)
 

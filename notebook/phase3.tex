@@ -1,0 +1,149 @@
+\chapter{Every server, and everything between}
+
+Pairing covers computers you own and can sit in front of. A rented server is different: nobody is there to type a code. This chapter adds servers by the command you already use, and then moves things over that connection: ports, files and the clipboard. All of it travels inside ordinary SSH. sshlink opens no port on the network and adds no encryption of its own.
+
+\section{Adding a server without running what was pasted}
+
+People have a line such as \code{ssh -i key.pem ubuntu@203.0.113.7}. We could save it and run it later. But an SSH line can hold a program: \code{-o ProxyCommand=...} runs whatever follows, on \emph{your} computer, before any login. A line copied from a web page could do that.
+
+So sshlink \emph{reads} the line and keeps only a few facts: user, address, port, the path of the key, the computer in between. Everything else is refused with a message. When you connect, we build a new line from those facts.
+
+\begin{idea}{Parse, do not run}
+Text from outside is turned into a small, checked description. Only the description is used afterwards. What the description cannot express cannot happen.
+\end{idea}
+
+\subsection{Is this really my server?}
+
+Pairing proves who is on the other side with the code. Here there is no code. Before saving, sshlink asks the server for its public host key, without logging in, and shows its fingerprint. If you were there before, your own \code{known\_hosts} already knows the key and we say so. If not, only you can compare it with what the provider shows. From then on the key is pinned: a different server at that address gets no login.
+
+\subsection{Google Cloud}
+
+Google's machines often have no public address, and logins go through a Google account. We let Google's own program \code{gcloud} do that and never see a token. Two things to know:
+
+\begin{itemize}[nosep]
+\item The first connection makes an SSH key, and gcloud stores its public half in the project or in your account. sshlink says so before you add the server.
+\item By itself gcloud accepts a new machine's key without asking. We pass an option that makes it ask:
+
+\code{-{}-strict-host-key-checking=ask}
+\end{itemize}
+
+\section{Ports: a door that only you can use}
+
+A database or a test website often listens only inside the server. \emph{Forwarding} makes it appear as a port on your computer: a program connects to \code{localhost:8080} here, SSH carries the bytes, and the server connects to its own port 3000.
+
+The door is opened on \code{127.0.0.1}, which other computers cannot reach. sshlink cannot open it to the whole network; there is no option for it.
+
+How do we know that it is open? SSH does not say. But it can run a local command once the login worked and the ports are ready, so we let it print one word and wait for that word. If the connection drops, we try again after one second, then two, then four, up to thirty.
+
+\subsection{A process that outlives its parent}
+
+The hardest question was how a port \emph{closes}. If sshlink is ended normally, it ends ssh. If it is killed with \code{kill -9}, it cannot do anything any more, and our test showed the ssh program alive and the port still open. The solution uses a pipe:
+
+\gocode{phase3/guard.txt}{A tiny shell waits on a pipe. When we die, however we die, the pipe closes}
+
+The first version worked on the Mac and failed on Debian. There \code{sh} is a different program (dash), which does not understand \code{kill -TERM -{}- -123}, only \code{kill -s TERM -{}- -123}. Only running the test on both systems showed it.
+
+\section{Files, quickly}
+
+\subsection{Measure first}
+
+\begin{tabular}{L{70mm}r}
+\toprule \textbf{This Mac, nothing but the processor in the way} & \textbf{MB per second}\\\midrule
+AES-256-GCM, the encryption both sides do in hardware & 1142\\
+ChaCha20-Poly1305, OpenSSH's usual first choice & 261\\
+\code{scp}, one big file & 227\\
+Home Wi-Fi at its best & about 36\\
+\bottomrule
+\end{tabular}
+
+On Wi-Fi the radio is the limit, so the only way to be faster is to \emph{send less}. On a fast cable the limit is the processor, so there the choice of cipher matters. If both processors have AES, sshlink asks for AES-GCM first. That is a change of order, not of strength.
+
+\subsection{Three ways to send less}
+
+\textbf{Compress, but only if it helps.} Each half megabyte goes through zstd. If a block does not shrink (films, photos, zip files), the next ones are sent as they are, and we try again later. We do not use SSH's own compression: it mixes everything in one stream, and research from 2026 shows how sizes can then leak secrets.
+
+\textbf{Do not wait between files.} \code{scp} finishes one small file before it starts the next. We send thousands as one stream.
+
+\textbf{Send only what is new.} If the file is already there, both sides cut it into chunks and compare short names of the chunks. The question is where to cut. Cutting every 64\,KB fails when you insert one byte at the start: every later chunk shifts, and all of them look new. So the \emph{content} decides:
+
+\gocode{phase3/cut.txt}{A cut falls where the last bytes give a certain pattern, wherever they are in the file}
+
+Insert a byte, and only the chunk around it changes. The next cut finds the same pattern as before.
+
+At the end the receiver computes SHA-256 over the whole file. Only if it matches does the new file take the place of the old one. After a broken connection, the received part stays, and the next try uses it as one more source of chunks. So ``go on after a break'' needed almost no extra code.
+
+\begin{tabular}{L{44mm}rrr}
+\toprule \textbf{Best of three runs, seconds} & \textbf{sshlink there} & \textbf{plain server} & \textbf{scp}\\\midrule
+500 MB of random bytes & 0.91 & 1.75 & 1.92\\
+168 MB log file & 0.42 & 0.53 & 0.80\\
+3000 small files, 24 MB & 1.21 & 0.71 & 1.34\\
+\bottomrule
+\end{tabular}
+
+These runs stayed inside one Mac. They show the cost of the programs, not of a network. After changing one byte of the log, 61\,KB travelled instead of 168\,MB.
+
+For small files, sshlink on both sides is \emph{slower} than the plain way. It writes each file under a temporary name and then renames it, so that you never find half a file. That safety costs half a second here.
+
+\subsection{A server without sshlink}
+
+Then one \code{tar} stream goes through \code{zstd} or \code{gzip}, programs the server already has. It cannot continue after a break or skip what is there.
+
+\subsection{The sender may be hostile}
+
+You ask a server for \code{docs}. A server that was taken over could answer with \code{.bashrc} or \code{../.ssh/config}. \code{scp} once had exactly this mistake. So each name is checked against what you asked for:
+
+\gocode{phase3/allowed.txt}{Only names under what was requested}
+
+A second protection comes from the system: Go's \code{os.Root} opens files \emph{inside} one folder and refuses to follow a link out of it, even if the link appears in the middle of the work.
+
+\section{The clipboard}
+
+It is the most private place on a computer: passwords, addresses, half-written messages. So it moves only when you ask, once, in one direction. What was on it is never printed, logged or given to AI apps.
+
+Password managers put a mark next to a copied password. On the Mac it is called
+
+\code{org.nspasteboard.ConcealedType}
+
+ If the mark is there, sshlink does not read the rest. A program that sets no mark cannot be recognised.
+
+On Linux a login through SSH does not know which screen you use. We ask your own session manager, and use \code{wl-clipboard} or \code{xclip} if one is installed.
+
+\section{A screen inside the terminal}
+
+\code{sshlink} alone opens a full view: the list on the left, one computer on the right. It is drawn again and again as text, and the library sends only the lines that changed. When you connect, the view steps aside, ssh gets the whole terminal, and afterwards the view returns.
+
+\begin{idea}{A five-second mystery}
+In a test terminal the program showed nothing for five seconds. The drawing library asks each terminal for its background colour and waits for the answer. Ours never answered, and some real terminals do not either. It asked on \emph{every} command, even \code{sshlink list}. We do not need the colour, so we no longer ask.
+\end{idea}
+
+\section{How each test works}
+
+\begin{longtable}{L{34mm}L{78mm}L{36mm}}
+\toprule \textbf{Test} & \textbf{How it works} & \textbf{Result}\\\midrule\endhead
+Pasted commands & Lines with \code{ProxyCommand}, a second command, unknown options, and 144,000 random lines & Refused; nothing ran\\
+Fake server & A server is added, then another one with a different key takes its port & No login, no files, a clear reason\\
+Port & Opens a web page through the server, reads it, and checks which address listens & Page read; only 127.0.0.1\\
+Lost connection & The server is stopped and started again & The port comes back by itself\\
+Hard kill & \code{kill -9} on sshlink while a port is open & Closed one second later, on both systems\\
+Folder there and back & Names with spaces, quotes and \code{\$(...)}, a link, 200 small files; to a server with and without sshlink & Identical; no name ran as a command\\
+Broken connection & The stream is cut twice in the middle of a file & The third try finishes and sends the rest only\\
+Hostile sender & Names that lead outside, links, devices, half a stream, a tiny block that grows to gigabytes, 20,000 random streams & Nothing written outside; no crash\\
+Clipboard & A clipboard with its own name, so yours is not touched. Text with other alphabets, files, a marked password & Arrives the same; the password stays\\
+Google Cloud & A stand-in for \code{gcloud} writes down what it is told and connects to a local server & Right options; no token saved\\
+Screen & A program types into a real terminal: adds a server, logs in, opens a port, quits. The layout is also drawn in 392 sizes & Works; no line is too long\\
+Window & Fifteen wrong requests; then real clicks in a browser & Refused; clicks work\\
+\bottomrule
+\end{longtable}
+
+\section{What was not tested}
+
+\begin{itemize}[nosep]
+\item A real Google Cloud server.
+\item File speed between two computers over real Wi-Fi.
+\item The clipboard on a real Linux desktop, and the new window there.
+\item Windows. It compiles; files and clipboard do not work with a Windows computer yet.
+\end{itemize}
+
+\section{Words to keep}
+
+\textbf{Host key}: how a server proves that it is the same one as before. \textbf{Port forwarding}: a port here that leads to a port there. \textbf{Content-defined chunking}: cutting a file where its content says so. \textbf{Atomic rename}: a file changes from old to new in one step, never half. \textbf{Path traversal}: a file name that tries to leave its folder.

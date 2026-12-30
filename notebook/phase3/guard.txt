@@ -1,0 +1,13 @@
+func guard(c *exec.Cmd) func() {
+	who := strconv.Itoa(c.Process.Pid)
+	if c.SysProcAttr != nil && c.SysProcAttr.Setpgid {
+		who = "-" + who
+	}
+	g := exec.Command("/bin/sh", "-c", `read x || kill -s TERM -- "$1"`, "sshlink-guard", who)
+	g.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	in, err := g.StdinPipe()
+	if err != nil || g.Start() != nil {
+		return func() {}
+	}
+	return func() { in.Write([]byte("ok\n")); in.Close(); g.Wait() }
+}

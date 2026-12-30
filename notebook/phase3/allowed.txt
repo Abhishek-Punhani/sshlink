@@ -1,0 +1,15 @@
+func allowed(p string, tops []string) bool {
+	if p == "" || p == "." || !filepath.IsLocal(filepath.FromSlash(p)) || path.Clean(p) != p || strings.ContainsAny(p, "\x00") || len(p) > 4096 {
+		return false
+	}
+	if tops == nil {
+		return true
+	}
+	top, _, _ := strings.Cut(p, "/")
+	for _, t := range tops {
+		if t == top {
+			return true
+		}
+	}
+	return false
+}
